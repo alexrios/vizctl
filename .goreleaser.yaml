@@ -1,0 +1,74 @@
+# GoReleaser config for vizctl.
+# Pure Go (CGO_ENABLED=0) cross-compiles darwin and linux binaries for amd64 and arm64.
+version: 2
+
+project_name: vizctl
+
+release:
+  github:
+    owner: alexrios
+    name: vizctl
+
+before:
+  hooks:
+    - go mod download
+
+builds:
+  - id: vizctl
+    binary: vizctl
+    main: ./cmd/vizctl
+    env:
+      - CGO_ENABLED=0
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+archives:
+  - id: default
+    ids: [vizctl]
+    # Matches the alexrios/homebrew-tap convention: vizctl_<version>_<os>_<arch>.tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    files:
+      - README.md
+      - THIRD_PARTY_NOTICES.md
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot"
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "^ci:"
+
+# Optional Homebrew tap publication to alexrios/homebrew-tap (Casks/vizctl.rb).
+# Uncomment once github.com/alexrios/vizctl is published and HOMEBREW_TAP_GITHUB_TOKEN is set.
+# homebrew_casks:
+#   - name: vizctl
+#     repository:
+#       owner: alexrios
+#       name: homebrew-tap
+#       branch: main
+#       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+#     directory: Casks
+#     homepage: "https://github.com/alexrios/vizctl"
+#     description: "Offline Go CLI for linting, leak-checking, and rendering Excalidraw, D2, Vega-Lite, and data tables"
+#     commit_author:
+#       name: Alex Rios
+#       email: alex.rios1337@gmail.com
+#     hooks:
+#       post:
+#         install: |
+#           if OS.mac?
+#             system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/vizctl"]
+#           end

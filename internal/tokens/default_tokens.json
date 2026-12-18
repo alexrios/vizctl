@@ -1,0 +1,72 @@
+{
+  "profile": "default",
+  "scope": "all",
+  "typography": {
+    "sans": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
+    "mono": "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
+    "size_table_pt": 11
+  },
+  "semantic_light": {
+    "primary": "#0072B2",
+    "foreground": "#1F2937",
+    "muted_foreground": "#4B5563",
+    "subtle_foreground": "#6B7280",
+    "border": "#E5E7EB",
+    "card_bg": "#F8FAFC",
+    "muted_bg": "#F1F5F9"
+  },
+  "state": {
+    "success_bg": "#ECFDF5",
+    "success_fg": "#166534",
+    "warning_bg": "#FFFBEB",
+    "warning_fg": "#854D0E",
+    "destructive_bg": "#FEF2F2",
+    "destructive_fg": "#991B1B",
+    "states": {
+      "ok": "#166534",
+      "warning": "#854D0E",
+      "error": "#991B1B"
+    }
+  },
+  "chart_surfaces": {
+    "surface": {
+      "light": "#FFFFFF",
+      "dark": "#0F172A"
+    },
+    "text": {
+      "light": "#1F2937",
+      "dark": "#F8FAFC"
+    },
+    "text_secondary": {
+      "light": "#4B5563",
+      "dark": "#CBD5E1"
+    },
+    "line": {
+      "light": "#E5E7EB",
+      "dark": "#334155"
+    }
+  },
+  "chart_palettes": {
+    "categorical": ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#8A5A00", "#56B4E9"],
+    "sequential": ["#DBEAFE", "#BFDBFE", "#93C5FD", "#60A5FA", "#3B82F6", "#2563EB", "#1D4ED8"],
+    "ordinal": {
+      "light": ["#60A5FA", "#3B82F6", "#2563EB", "#1D4ED8", "#1E40AF"],
+      "dark": ["#DBEAFE", "#BFDBFE", "#93C5FD", "#60A5FA", "#3B82F6"]
+    },
+    "diverging": {
+      "light": ["#D55E00", "#EBB194", "#E5E7EB", "#8BB8D9", "#0072B2"],
+      "dark": ["#D55E00", "#9E5C3E", "#475569", "#3B6E94", "#0072B2"]
+    },
+    "emphasis": {
+      "light": "#CBD5E1",
+      "dark": "#334155"
+    }
+  },
+  "table_dark": {
+    "surface": "#0F172A",
+    "foreground": "#F8FAFC",
+    "border": "#334155",
+    "header_bg": "#1E293B",
+    "muted_foreground": "#CBD5E1"
+  }
+}

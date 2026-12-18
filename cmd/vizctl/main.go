@@ -16,7 +16,7 @@ import (
 	"github.com/alexrios/vizctl/internal/tokens"
 )
 
-var version = "0.2.3"
+var version = "0.2.4"
 
 const usageText = `Usage: vizctl <command> [arguments]
 

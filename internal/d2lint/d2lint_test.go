@@ -27,8 +27,8 @@ func TestStripComment(t *testing.T) {
 		},
 		{
 			name: "hex color preserved and trailing comment stripped",
-			in:   "style.fill: #6161FF # accent primary",
-			want: "style.fill: #6161FF ",
+			in:   "style.fill: #0072B2 # accent primary",
+			want: "style.fill: #0072B2 ",
 		},
 		{
 			name: "hex color before brace",
@@ -83,7 +83,7 @@ title: How does an order reach the database? {
 direction: right
 
 classes: {
-  person: { style.fill: #6161FF }
+  person: { style.fill: #0072B2 }
   container: { style.fill: #0D9488 }
   database: { style.fill: #EA580C }
 }
@@ -100,14 +100,14 @@ buyer: Buyer {
 
 sys: Order Platform {
   class: boundary
-  api: "Orders API [Go / Huma]" { class: container; style.stroke: #6161FF }
+  api: "Orders API [Go / Huma]" { class: container; style.stroke: #0072B2 }
   db: {
     class: [database; primary]
     label: "Orders DB [PostgreSQL 16]"
   }
 }
 
-buyer -> sys.api: "POST /orders/{id} [HTTPS/JSON]" { style.stroke: #6161FF }
+buyer -> sys.api: "POST /orders/{id} [HTTPS/JSON]" { style.stroke: #0072B2 }
 sys.api -> sys.db: "INSERT order #1 [TCP/SQL]"
 `
 	fails, warns := LintContent(src)

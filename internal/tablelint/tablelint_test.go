@@ -14,8 +14,8 @@ const canonicalMarkdown = `Tabela 1. Latência por serviço, produção, agosto 
 
 | Serviço | Requisições (mil/dia) | p50 (ms) | p95 (ms) |
 |---|---:|---:|---:|
-| ms-documents | 1.240,5 | 385,0 | 5.300,0 |
-| ms-signature | 312,0 | 610,2 | 6.010,4 |
+| svc-orders | 1.240,5 | 385,0 | 5.300,0 |
+| svc-billing | 312,0 | 610,2 | 6.010,4 |
 | api (monólito) | 98,7 | 120,0 | 890,0 |
 | **Total** | **1.651,2** | **n/a** | **n/a** |
 
@@ -36,7 +36,7 @@ const canonicalHTML = `<style>
       --tbl-muted: #C1C1FB;
       --tbl-border: #2E2E80;
       --tbl-head-bg: #2E2E80;
-      --tbl-bg: #1A1A3B;
+      --tbl-bg: #0F172A;
     }
   }
   :root[data-theme="dark"] {
@@ -44,7 +44,7 @@ const canonicalHTML = `<style>
     --tbl-muted: #C1C1FB;
     --tbl-border: #2E2E80;
     --tbl-head-bg: #2E2E80;
-    --tbl-bg: #1A1A3B;
+    --tbl-bg: #0F172A;
   }
   .viz-table-wrap { overflow-x: auto; }
   table.viz {
@@ -92,8 +92,8 @@ const canonicalHTML = `<style>
     </tr>
   </thead>
   <tbody>
-    <tr><td>ms-documents</td><td class="num">1.240,5</td><td class="num">385,0</td><td class="num">5.300,0</td></tr>
-    <tr><td>ms-signature</td><td class="num">312,0</td><td class="num">610,2</td><td class="num estado-erro">6.010,4</td></tr>
+    <tr><td>svc-orders</td><td class="num">1.240,5</td><td class="num">385,0</td><td class="num">5.300,0</td></tr>
+    <tr><td>svc-billing</td><td class="num">312,0</td><td class="num">610,2</td><td class="num estado-erro">6.010,4</td></tr>
     <tr><td>api (monólito)</td><td class="num">98,7</td><td class="num">120,0</td><td class="num">890,0</td></tr>
   </tbody>
   <tfoot>
@@ -416,8 +416,8 @@ func TestRunMarkdownFailures(t *testing.T) {
 			name: "T13 numeric Total in p50/p95 columns",
 			markdown: `| Serviço | Requisições (mil/dia) | p50 (ms) | p95 (ms) |
 |---|---:|---:|---:|
-| ms-documents | 1.240,5 | 385,0 | 5.300,0 |
-| ms-signature | 312,0 | 610,2 | 6.010,4 |
+| svc-orders | 1.240,5 | 385,0 | 5.300,0 |
+| svc-billing | 312,0 | 610,2 | 6.010,4 |
 | api (monólito) | 98,7 | 120,0 | 890,0 |
 | **Total** | **1.651,2** | **371,7** | **4.066,8** |
 `,
@@ -451,8 +451,8 @@ func TestRunMarkdownFailures(t *testing.T) {
 			name: "T14 additive column sum mismatch in pt locale",
 			markdown: `| Serviço | Requisições (mil/dia) |
 |---|---:|
-| ms-documents | 1.240,5 |
-| ms-signature | 312,0 |
+| svc-orders | 1.240,5 |
+| svc-billing | 312,0 |
 | api | 98,7 |
 | **Total** | **1.700,0** |
 `,
@@ -629,8 +629,8 @@ func TestRunT13T14AndNA(t *testing.T) {
 
 | Serviço | Requisições (mil/dia) | p50 (ms) | p90 (ms) | p95 (ms) | p99 (ms) |
 |---|---:|---:|---:|---:|---:|
-| ms-documents | 1.240,5 | 385,0 | 3.100,0 | 5.300,0 | 8.100,0 |
-| ms-signature | 312,0 | 610,2 | 3.800,0 | 6.010,4 | 9.200,0 |
+| svc-orders | 1.240,5 | 385,0 | 3.100,0 | 5.300,0 | 8.100,0 |
+| svc-billing | 312,0 | 610,2 | 3.800,0 | 6.010,4 | 9.200,0 |
 | **Total** | **1.552,5** | **n/a** | **n/d** | **n/a** | **n/d** |
 `
 		path := writeFixture(t, "t13_ok.md", md)

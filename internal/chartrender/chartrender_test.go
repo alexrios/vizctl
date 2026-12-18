@@ -15,7 +15,7 @@ const canonicalSpecWithCSV = `{
   "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
   "title": {
     "text": "MAU cresceu 13% entre março e agosto",
-    "subtitle": "Médicos ativos por mês. Fonte: Databricks product.mau, 08/09/2026"
+    "subtitle": "Usuários ativos por mês. Fonte: analytics.mau, 08/09/2026"
   },
   "data": {"url": "mau.csv", "format": {"parse": {"mes": "date:'%Y-%m-%d'"}}},
   "mark": "bar",
@@ -29,7 +29,7 @@ const canonicalSpecWithCSV = `{
     "y": {
       "field": "mau",
       "type": "quantitative",
-      "axis": {"title": "Médicos ativos (un)", "format": ",.0f"}
+      "axis": {"title": "Usuários ativos (un)", "format": ",.0f"}
     }
   }
 }`
@@ -244,7 +244,7 @@ func TestRenderChartEdgeCases(t *testing.T) {
 			t.Fatalf("--no-theme Run() = %d; stderr=%q", code, err1.String())
 		}
 		rawSVG, _ := os.ReadFile(outNoTheme)
-		if strings.Contains(string(rawSVG), "#0072B2") || strings.Contains(string(rawSVG), "#6161FF") {
+		if strings.Contains(string(rawSVG), "#0072B2") || strings.Contains(string(rawSVG), "#D55E00") {
 			t.Errorf("--no-theme SVG unexpectedly contained theme primary color")
 		}
 

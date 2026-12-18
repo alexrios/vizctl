@@ -9,9 +9,9 @@ import (
 func TestValidatePaletteBrandParity(t *testing.T) {
 	t.Parallel()
 
-	const categorica = "#6161FF,#EA580C,#0D9488,#C026D3,#A16207,#65A30D"
-	const ordinalLight = "#9191FA,#6161FF,#4949E6,#3E3E99,#2E2E80"
-	const ordinalDark = "#DCDCFD,#C1C1FB,#9191FA,#6161FF,#4949E6"
+	const categorica = "#0072B2,#D55E00,#009E73,#C026D3,#A16207,#0284C7"
+	const ordinalLight = "#60A5FA,#3B82F6,#2563EB,#1E40AF,#172554"
+	const ordinalDark = "#DBEAFE,#93C5FD,#60A5FA,#3B82F6,#2563EB"
 
 	cases := []struct {
 		name     string
@@ -26,21 +26,21 @@ func TestValidatePaletteBrandParity(t *testing.T) {
 			wantOut: `Paleta (light, superfície #FFFFFF, categórica, pares adjacent): 6 cores
   [PASS] Banda de luminosidade      6 dentro de L 0.43..0.77
   [PASS] Croma mínimo               todos >= 0.1
-  [PASS] Separação CVD              pior par adjacent #A16207 x #65A30D dE 9.0 (deutan); alvo >= 8.0, piso 6.0
-  [PASS] Piso visão normal          pior par adjacent #A16207 x #65A30D dE 19.1; piso 15.0
+  [PASS] Separação CVD              pior par adjacent #D55E00 x #009E73 dE 11.0 (deutan); alvo >= 8.0, piso 6.0
+  [PASS] Piso visão normal          pior par adjacent #D55E00 x #009E73 dE 25.8; piso 15.0
   [PASS] Contraste vs superfície    todos >= 3.0:1
   -> OK
 `,
 		},
 		{
 			name:     "categorica dark with explicit surface",
-			args:     []string{categorica, "--mode", "dark", "--surface", "#1A1A3B"},
+			args:     []string{categorica, "--mode", "dark", "--surface", "#0F172A"},
 			wantCode: 0,
-			wantOut: `Paleta (dark, superfície #1A1A3B, categórica, pares adjacent): 6 cores
+			wantOut: `Paleta (dark, superfície #0F172A, categórica, pares adjacent): 6 cores
   [PASS] Banda de luminosidade      6 dentro de L 0.48..0.67
   [PASS] Croma mínimo               todos >= 0.1
-  [PASS] Separação CVD              pior par adjacent #A16207 x #65A30D dE 9.0 (deutan); alvo >= 8.0, piso 6.0
-  [PASS] Piso visão normal          pior par adjacent #A16207 x #65A30D dE 19.1; piso 15.0
+  [PASS] Separação CVD              pior par adjacent #D55E00 x #009E73 dE 11.0 (deutan); alvo >= 8.0, piso 6.0
+  [PASS] Piso visão normal          pior par adjacent #D55E00 x #009E73 dE 25.8; piso 15.0
   [PASS] Contraste vs superfície    todos >= 3.0:1
   -> OK
 `,
@@ -52,8 +52,8 @@ func TestValidatePaletteBrandParity(t *testing.T) {
 			wantOut: `Paleta (light, superfície #FFFFFF, rampa ordinal): 5 cores
   [PASS] L monótona                 degraus em ordem
   [PASS] Delta L adjacente          todos >= 0.06
-  [PASS] Contraste do extremo claro #9191FA a 2.75:1 vs superfície; piso 2.0:1
-  [PASS] Matiz único                amplitude de matiz 7 graus; limite 40
+  [PASS] Contraste do extremo claro #60A5FA a 2.54:1 vs superfície; piso 2.0:1
+  [PASS] Matiz único                amplitude de matiz 13 graus; limite 40
   -> OK
 `,
 		},
@@ -61,17 +61,17 @@ func TestValidatePaletteBrandParity(t *testing.T) {
 			name:     "ordinal dark ramp flags before positional",
 			args:     []string{"--mode=dark", "--ordinal", ordinalDark},
 			wantCode: 0,
-			wantOut: `Paleta (dark, superfície #1A1A3B, rampa ordinal): 5 cores
+			wantOut: `Paleta (dark, superfície #0F172A, rampa ordinal): 5 cores
   [PASS] L monótona                 degraus em ordem
   [PASS] Delta L adjacente          todos >= 0.06
-  [PASS] Contraste do extremo claro #4949E6 a 2.69:1 vs superfície; piso 2.0:1
+  [PASS] Contraste do extremo claro #2563EB a 3.45:1 vs superfície; piso 2.0:1
   [PASS] Matiz único                amplitude de matiz 11 graus; limite 40
   -> OK
 `,
 		},
 		{
 			name:     "first 3 slots with --pairs all",
-			args:     []string{"#6161FF,#EA580C,#0D9488", "--pairs", "all"},
+			args:     []string{"#0072B2,#D55E00,#009E73", "--pairs", "all"},
 			wantCode: 0,
 			wantOut:  "  -> OK\n",
 		},
@@ -108,7 +108,7 @@ func TestValidatePaletteTritanAndFailures(t *testing.T) {
 		t.Parallel()
 		// #007788 (teal) and #0066AA (blue) collapse much closer under tritanopia.
 		var outDefault, errDefault bytes.Buffer
-		_ = Run([]string{"#6161FF,#EA580C,#0D9488", "--tritan"}, &outDefault, &errDefault)
+		_ = Run([]string{"#0072B2,#D55E00,#009E73", "--tritan"}, &outDefault, &errDefault)
 		if !strings.Contains(outDefault.String(), "Separação CVD") {
 			t.Fatalf("expected Separação CVD line, got %q", outDefault.String())
 		}
@@ -127,8 +127,8 @@ func TestValidatePaletteTritanAndFailures(t *testing.T) {
 	t.Run("categorical failures on lightness, chroma, and collision", func(t *testing.T) {
 		t.Parallel()
 		var stdout, stderr bytes.Buffer
-		// #FBBF24 is too bright (L ~0.84), #555555 is gray (chroma 0), and repeating #6161FF collides (dE 0).
-		code := Run([]string{"#FBBF24,#555555,#6161FF,#6161FF"}, &stdout, &stderr)
+		// #FBBF24 is too bright (L ~0.84), #555555 is gray (chroma 0), and repeating #0072B2 collides (dE 0).
+		code := Run([]string{"#FBBF24,#555555,#0072B2,#0072B2"}, &stdout, &stderr)
 		if code != 1 {
 			t.Fatalf("expected exit 1, got %d", code)
 		}
@@ -151,7 +151,7 @@ func TestValidatePaletteTritanAndFailures(t *testing.T) {
 		t.Parallel()
 		var stdout, stderr bytes.Buffer
 		// Custom light-ish surface #E8E8E8 drops #65A30D below 3.0:1 contrast (WARN) while keeping L/chroma/dE valid.
-		code := Run([]string{"#6161FF,#65A30D", "--surface", "#E8E8E8"}, &stdout, &stderr)
+		code := Run([]string{"#0072B2,#65A30D", "--surface", "#E8E8E8"}, &stdout, &stderr)
 		if code != 0 {
 			t.Fatalf("expected WARN-only to exit 0, got %d; out:\n%s", code, stdout.String())
 		}
@@ -163,11 +163,11 @@ func TestValidatePaletteTritanAndFailures(t *testing.T) {
 	t.Run("ordinal full sequential ramp fails lightest contrast on white", func(t *testing.T) {
 		t.Parallel()
 		var stdout, stderr bytes.Buffer
-		code := Run([]string{"#DCDCFD,#C1C1FB,#9191FA,#6161FF,#4949E6,#3E3E99,#2E2E80", "--ordinal"}, &stdout, &stderr)
+		code := Run([]string{"#EFF6FF,#DBEAFE,#93C5FD,#60A5FA,#3B82F6,#2563EB,#1E3A8A", "--ordinal"}, &stdout, &stderr)
 		if code != 1 {
-			t.Fatalf("expected exit 1 on #DCDCFD vs #FFFFFF, got %d", code)
+			t.Fatalf("expected exit 1 on #EFF6FF vs #FFFFFF, got %d", code)
 		}
-		if !strings.Contains(stdout.String(), "[FAIL] Contraste do extremo claro #DCDCFD a 1.34:1") {
+		if !strings.Contains(stdout.String(), "[FAIL] Contraste do extremo claro #EFF6FF a 1.09:1") {
 			t.Fatalf("unexpected output:\n%s", stdout.String())
 		}
 	})
@@ -175,7 +175,7 @@ func TestValidatePaletteTritanAndFailures(t *testing.T) {
 	t.Run("ordinal fails non-monotonic, thin steps, and multi-hue", func(t *testing.T) {
 		t.Parallel()
 		var stdout, stderr bytes.Buffer
-		code := Run([]string{"#6161FF,#6262FF,#2E2E80,#EA580C", "--ordinal"}, &stdout, &stderr)
+		code := Run([]string{"#0072B2,#0073B3,#172554,#D55E00", "--ordinal"}, &stdout, &stderr)
 		if code != 1 {
 			t.Fatalf("expected exit 1, got %d", code)
 		}
@@ -207,10 +207,10 @@ func TestValidatePaletteTritanAndFailures(t *testing.T) {
 			{},
 			{"#ZZZZZZ"},
 			{""},
-			{"#6161FF", "--mode", "neon"},
-			{"#6161FF", "--pairs", "diagonal"},
-			{"#6161FF", "--unknown"},
-			{"#6161FF", "--surface", "#123"},
+			{"#0072B2", "--mode", "neon"},
+			{"#0072B2", "--pairs", "diagonal"},
+			{"#0072B2", "--unknown"},
+			{"#0072B2", "--surface", "#123"},
 		}
 		for _, args := range badCases {
 			var stdout, stderr bytes.Buffer

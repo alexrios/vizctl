@@ -766,7 +766,7 @@ func TestLintRulesE5E6E7AndDeltaDiagram(t *testing.T) {
       "type": "text",
       "x": 30, "y": 16, "width": 640, "height": 28,
       "strokeColor": "#1F2233",
-      "text": "Como o Outbox Relay evita perda de eventos na api-prescricao?",
+      "text": "Como o Outbox Relay evita perda de eventos na orders-api?",
       "fontSize": 20, "fontFamily": 2
     },
     {
@@ -815,7 +815,7 @@ func TestLintRulesE5E6E7AndDeltaDiagram(t *testing.T) {
       "type": "text",
       "x": 55, "y": 150, "width": 210, "height": 40,
       "strokeColor": "#1F2233",
-      "text": "api-prescricao\n[Go HTTP API]",
+      "text": "orders-api\n[Go HTTP API]",
       "fontSize": 16, "fontFamily": 2,
       "containerId": "api-box"
     },
@@ -1128,9 +1128,9 @@ func TestLintE7LabelMasksAndE5VectorGlyphs(t *testing.T) {
 	t.Run("E7 ignores borderless single-line label mask pills that fit horizontally", func(t *testing.T) {
 		const maskScene = `{"type":"excalidraw","version":2,"appState":{"viewBackgroundColor":"#FEFEFE"},"elements":[
 			{"id":"mask-transp","type":"rectangle","x":120,"y":200,"width":200,"height":22,"strokeColor":"transparent","backgroundColor":"#FEFEFE","strokeWidth":0},
-			{"id":"txt-transp","type":"text","x":128,"y":203,"width":184,"height":18,"strokeColor":"#1F2233","text":"1. GET /v1/receitas","fontSize":14},
+			{"id":"txt-transp","type":"text","x":128,"y":203,"width":184,"height":18,"strokeColor":"#1F2233","text":"1. GET /v1/orders","fontSize":14},
 			{"id":"mask-bg","type":"rectangle","x":120,"y":250,"width":200,"height":22,"strokeColor":"#FEFEFE","backgroundColor":"#FEFEFE","strokeWidth":0},
-			{"id":"txt-bg","type":"text","x":128,"y":253,"width":184,"height":18,"strokeColor":"#1F2233","text":"2. 200 OK (receita)","fontSize":14}
+			{"id":"txt-bg","type":"text","x":128,"y":253,"width":184,"height":18,"strokeColor":"#1F2233","text":"2. 200 OK (order)","fontSize":14}
 		]}`
 		fails, warns, err := parseAndLintBytes([]byte(maskScene), false)
 		if err != nil {
@@ -1149,7 +1149,7 @@ func TestLintE7LabelMasksAndE5VectorGlyphs(t *testing.T) {
 	t.Run("E7 still flags borderless label mask when text overflows horizontally", func(t *testing.T) {
 		const maskOverflow = `{"type":"excalidraw","version":2,"appState":{"viewBackgroundColor":"#FEFEFE"},"elements":[
 			{"id":"mask-narrow","type":"rectangle","x":120,"y":200,"width":100,"height":22,"strokeColor":"transparent","backgroundColor":"#FEFEFE","strokeWidth":0},
-			{"id":"txt-wide","type":"text","x":124,"y":203,"width":92,"height":18,"strokeColor":"#1F2233","text":"1. POST /v1/prescricoes/assinar-lote","fontSize":14}
+			{"id":"txt-wide","type":"text","x":124,"y":203,"width":92,"height":18,"strokeColor":"#1F2233","text":"1. POST /v1/orders/submit-batch","fontSize":14}
 		]}`
 		var out, errBuf bytes.Buffer
 		if code := runLintWithStdin([]string{"--strict", "-"}, strings.NewReader(maskOverflow), &out, &errBuf); code != 1 || !strings.Contains(out.String(), "[WARN] E7") {
@@ -1185,45 +1185,6 @@ func TestLintE7LabelMasksAndE5VectorGlyphs(t *testing.T) {
 		var out, errBuf bytes.Buffer
 		if code := runLintWithStdin([]string{"--strict", "-"}, strings.NewReader(badCrossStroke), &out, &errBuf); code != 1 || !strings.Contains(out.String(), `fault/rejected (✗)`) {
 			t.Fatalf("expected E5 strokeStyle warning for vector cross on thin solid box, got code=%d out=%s", code, out.String())
-		}
-	})
-
-	t.Run("blind-eval scratch fixtures", func(t *testing.T) {
-		const base = "/Users/alex.rios/.gemini/antigravity/brain/3f65b36c-9307-42ff-855a-d2bf42bfa65b/scratch/blind-eval/sources"
-		fixtures := []struct {
-			name   string
-			wantE7 int
-			wantE5 int
-		}{
-			{name: "seq-04.excalidraw", wantE7: 0, wantE5: 0},
-			{name: "seq-05.excalidraw", wantE7: 0, wantE5: 0},
-			{name: "micro-02.excalidraw", wantE7: 0, wantE5: 6}, // 6 unprefixed seg_box_* URI chips; all 6 row_bg_* vector glyphs cleared
-		}
-		for _, fx := range fixtures {
-			path := filepath.Join(base, fx.name)
-			raw, err := os.ReadFile(path)
-			if err != nil {
-				t.Skipf("scratch fixture %s not available: %v", path, err)
-			}
-			fails, warns, err := parseAndLintBytes(raw, false)
-			if err != nil {
-				t.Fatalf("%s: parse error: %v", fx.name, err)
-			}
-			if len(fails) != 0 {
-				t.Errorf("%s: unexpected fails: %v", fx.name, fails)
-			}
-			var gotE5, gotE7 int
-			for _, w := range warns {
-				switch w.Rule {
-				case "E5":
-					gotE5++
-				case "E7":
-					gotE7++
-				}
-			}
-			if gotE7 != fx.wantE7 || gotE5 != fx.wantE5 {
-				t.Errorf("%s: got E5=%d E7=%d (total=%d), want E5=%d E7=%d\nwarns=%+v", fx.name, gotE5, gotE7, len(warns), fx.wantE5, fx.wantE7, warns)
-			}
 		}
 	})
 }

@@ -37,7 +37,7 @@ var modeBands = map[string]lightnessBand{
 
 var defaultSurface = map[string]string{
 	"light": "#FFFFFF",
-	"dark":  "#1A1A3B",
+	"dark":  "#0F172A",
 }
 
 type cvdModel struct {

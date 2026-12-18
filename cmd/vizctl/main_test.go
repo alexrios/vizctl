@@ -116,7 +116,7 @@ func TestEndToEndSubcommandSmoke(t *testing.T) {
 	// 2. validate-palette
 	{
 		var out, errBuf bytes.Buffer
-		code := run([]string{"validate-palette", "#6161FF,#EA580C,#0D9488,#C026D3,#A16207,#65A30D", "--mode", "light"}, &out, &errBuf)
+		code := run([]string{"validate-palette", "#0072B2,#D55E00,#009E73,#C026D3,#A16207,#0284C7", "--mode", "light"}, &out, &errBuf)
 		if code != 0 {
 			t.Fatalf("validate-palette failed: code=%d out=%s stderr=%s", code, out.String(), errBuf.String())
 		}

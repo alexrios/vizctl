@@ -16,7 +16,7 @@ import (
 func runDoctor(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		if args[0] == "-h" || args[0] == "--help" {
-			_, _ = io.WriteString(stdout, "Usage: vizctl doctor\n\nCheck local optional tools (d2, d2plugin-tala, Chrome), active token/theme profiles, and installed skill symlinks.\n")
+			_, _ = io.WriteString(stdout, "Usage: vizctl doctor\n\nCheck local optional tools (d2 with bundled TALA, Chrome), active token/theme profiles, and installed skill symlinks.\n")
 			return 0
 		}
 		_, _ = fmt.Fprintln(stderr, "vizctl doctor: takes no arguments")
@@ -26,8 +26,7 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 	_, _ = fmt.Fprintf(stdout, "vizctl %s (godraw %s, vega %s, vega-lite %s)\n\n",
 		version, excalidraw.GodrawVersion(), chartrender.VegaVersion, chartrender.VegaLiteVersion)
 
-	checkBin(stdout, "d2", "required only for vizctl render-d2")
-	checkBin(stdout, "d2plugin-tala", "optional TALA layout plugin for D2")
+	checkBin(stdout, "d2", "required only for vizctl render-d2 (bundles TALA layout)")
 	checkChrome(stdout)
 
 	if p := tokens.ActiveProfilePath(); p != "" {

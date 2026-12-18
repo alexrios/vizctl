@@ -36,7 +36,7 @@ Set up `vizctl` (`v0.2.1`, https://github.com/alexrios/vizctl) on this workstati
 1. Install the binary via Homebrew tap:
    - `brew install alexrios/tap/vizctl`
 2. To install the 5 bundled skills (`viz-arch`, `viz-chart`, `viz-table`, `draw-excalidraw`, `draw-excalidraw-pt-br`): clone `https://github.com/alexrios/vizctl.git` at tag `v0.2.1` into `~/dev/vizctl` and symlink each skill from `~/dev/vizctl/skills/<skill>` into `~/.agents/skills/`, `~/.claude/skills/`, and `~/.gemini/config/skills/` (if `mise` is available, run `mise run install-skills` inside `~/dev/vizctl`).
-3. Run `vizctl doctor` and report the status of each item (`d2`, `d2plugin-tala`, `chrome`, profiles under `~/.config/vizctl/`, and the 5 skill symlinks). Do not install optional dependencies (`d2`, `d2plugin-tala`, Chrome) without asking first.
+3. Run `vizctl doctor` and report the status of each item (`d2`, `chrome`, profiles under `~/.config/vizctl/`, and the 5 skill symlinks). Do not install optional dependencies (`d2`, Chrome) without asking first.
 4. If I have an organization token/theme addon repo (`tokens.json`, `theme.json`, `theme-dark.json`), ask for its path before configuring `~/.config/vizctl/`. Otherwise keep the embedded neutral default profile.
 5. Verify the setup by running `vizctl version` (expected: `0.2.1`) and `vizctl tokens --scope chart --format json`.
 ```

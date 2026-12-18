@@ -55,7 +55,7 @@ vizctl render-excalidraw diagram.excalidraw -o diagram.svg --preview-1x diagram-
 vizctl lint-excalidraw diagram.excalidraw [--strict]
 ```
 
-Single-command D2 architecture lint, `d2` render (auto-detecting `tala` layout when `d2plugin-tala` is on `PATH`), `leak-check`, and `<= 700 px` `1x` verification PNG (use `vizctl lint-d2` for lint-only validation of the heuristic D2 subset without requiring any template import or palette):
+Single-command D2 architecture lint, `d2` render (using `tala` layout when bundled in `d2` or available as a plugin), `leak-check`, and `<= 700 px` `1x` verification PNG (use `vizctl lint-d2` for lint-only validation of the heuristic D2 subset without requiring any template import or palette):
 
 ```bash
 vizctl render-d2 diagram.d2 -o diagram.svg --preview-1x diagram-1x.png

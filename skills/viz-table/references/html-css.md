@@ -3,7 +3,7 @@
 Use HTML só quando o destino for um artifact (página publicada). Vault, GitLab e Google Docs
 recebem markdown; doc exporter aplica o DSM no post-pass. O snippet abaixo passa em
 `vizctl lint-table` (T2 a T12) e reproduz o mesmo visual que doc exporter dá às tabelas no Docs:
-header com fundo `#F5F5FF`, borda `#E0E4F0` de 1pt, Outfit 11pt, padding 6pt por 8pt.
+header com fundo `#F1F5F9`, borda `#E5E7EB` de 1pt, fonte sans 11pt, padding 6pt por 8pt.
 
 ## Diferença consciente em relação ao Google Docs
 
@@ -18,27 +18,27 @@ Cores, fonte, tamanho e padding são idênticos.
 ```html
 <style>
   :root {
-    --tbl-fg: #1F2233;
-    --tbl-muted: #4A5169;
-    --tbl-border: #E0E4F0;
-    --tbl-head-bg: #F5F5FF;
+    --tbl-fg: #1F2937;
+    --tbl-muted: #4B5563;
+    --tbl-border: #E5E7EB;
+    --tbl-head-bg: #F1F5F9;
     --tbl-bg: #FFFFFF;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --tbl-fg: #FAFAFF;
-      --tbl-muted: #C1C1FB;
-      --tbl-border: #2E2E80;
-      --tbl-head-bg: #2E2E80;
-      --tbl-bg: #1A1A3B;
+      --tbl-fg: #F8FAFC;
+      --tbl-muted: #CBD5E1;
+      --tbl-border: #334155;
+      --tbl-head-bg: #1E293B;
+      --tbl-bg: #0F172A;
     }
   }
   :root[data-theme="dark"] {
-    --tbl-fg: #FAFAFF;
-    --tbl-muted: #C1C1FB;
-    --tbl-border: #2E2E80;
-    --tbl-head-bg: #2E2E80;
-    --tbl-bg: #1A1A3B;
+    --tbl-fg: #F8FAFC;
+    --tbl-muted: #CBD5E1;
+    --tbl-border: #334155;
+    --tbl-head-bg: #1E293B;
+    --tbl-bg: #0F172A;
   }
   .viz-table-wrap { overflow-x: auto; }
   table.viz {
@@ -69,9 +69,9 @@ Cores, fonte, tamanho e padding são idênticos.
   table.viz th.num, table.viz td.num { text-align: right; }
   table.viz tbody tr:last-child td { border-bottom: 1pt solid var(--tbl-border); }
   table.viz tfoot td { font-weight: 600; border-bottom: 1pt solid var(--tbl-border); }
-  table.viz .estado-ok { color: #197B42; }
-  table.viz .estado-alerta { color: #754E13; }
-  table.viz .estado-erro { color: #B6363A; }
+  table.viz .estado-ok { color: #166534; }
+  table.viz .estado-alerta { color: #854D0E; }
+  table.viz .estado-erro { color: #991B1B; }
 </style>
 
 <div class="viz-table-wrap">
@@ -86,8 +86,8 @@ Cores, fonte, tamanho e padding são idênticos.
     </tr>
   </thead>
   <tbody>
-    <tr><td>ms-documents</td><td class="num">1.240,5</td><td class="num">385,0</td><td class="num">5.300,0</td></tr>
-    <tr><td>ms-signature</td><td class="num">312,0</td><td class="num">610,2</td><td class="num estado-erro">6.010,4</td></tr>
+    <tr><td>svc-orders</td><td class="num">1.240,5</td><td class="num">385,0</td><td class="num">5.300,0</td></tr>
+    <tr><td>svc-billing</td><td class="num">312,0</td><td class="num">610,2</td><td class="num estado-erro">6.010,4</td></tr>
     <tr><td>api (monólito)</td><td class="num">98,7</td><td class="num">120,0</td><td class="num">890,0</td></tr>
   </tbody>
   <tfoot>
@@ -107,15 +107,13 @@ Cores, fonte, tamanho e padding são idênticos.
 | T12 estrutura | `<thead>` sempre; `<tfoot>` quando há linha Total |
 | T2 unidade no header | `(mil/dia)`, `(ms)` |
 | T5 vazio explícito | escreva `n/d`, nunca uma célula `td` sem conteúdo |
-| Destaque | só `.estado-ok`, `.estado-alerta`, `.estado-erro` (cores `_FG` do DSM), nunca fundo colorido em série |
+| Destaque | só `.estado-ok`, `.estado-alerta`, `.estado-erro` (cores de estado do perfil), nunca fundo colorido em série |
 
 ## Tema escuro
 
-Os valores dark seguem `table_dark` do perfil ativo (`vizctl tokens --scope table`),
-300 texto secundário). O JSON canônico do DSM não publica tokens dark; quando publicar,
-troque aqui e em `~/dev/vizctl/internal/tokens/tokens.go` (`vizctl tokens --scope table`). O padrão de três blocos (`:root`, `@media` guardado
-por `:not([data-theme="light"])`, `:root[data-theme="dark"]`) segue o contrato dos artifacts,
-onde o leitor pode forçar o tema.
+Os valores dark seguem `table_dark` do perfil ativo (`vizctl tokens --scope table`).
+O padrão de três blocos (`:root`, `@media` guardado por `:not([data-theme="light"])`,
+`:root[data-theme="dark"]`) segue o contrato dos artifacts, onde o leitor pode forçar o tema.
 
 ## Fontes
 

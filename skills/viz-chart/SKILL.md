@@ -72,14 +72,14 @@ Modelo mínimo:
 {
   "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
   "title": {"text": "MAU cresceu 13% entre março e agosto",
-            "subtitle": "Médicos ativos por mês. Fonte: Databricks product.mau, 08/09/2026"},
+            "subtitle": "Usuários ativos por mês. Fonte: analytics.mau, 08/09/2026"},
   "data": {"url": "mau.csv", "format": {"parse": {"mes": "date:'%Y-%m-%d'"}}},
   "mark": "bar",
   "encoding": {
     "x": {"field": "mes", "type": "ordinal", "timeUnit": "yearmonth",
           "axis": {"title": null, "format": "%b/%y"}},
     "y": {"field": "mau", "type": "quantitative",
-          "axis": {"title": "Médicos ativos (un)", "format": ",.0f"}}
+          "axis": {"title": "Usuários ativos (un)", "format": ",.0f"}}
   }
 }
 ```
@@ -124,7 +124,7 @@ necessário, e `--deny-list FILE` / `--allow-host HOST` são repassados ao
 `theme.json` embutido por baixo do `config` da spec (a spec vence), embute
 dados locais de `data.url` (`.csv` ou `.json`), serve fontes de
 `~/Library/Fonts` e injeta os locales numérico e temporal pt-BR sem dependências
-externas. `--dark` troca a superfície para `#1A1A3B` e os textos para os tons
+externas. `--dark` troca a superfície para `#0F172A` e os textos para os tons
 claros (`--no-theme` desativa o tema padrão e `--theme ARQUIVO` aplica um JSON
 customizado).
 
@@ -176,18 +176,18 @@ os mesmos hexes.
 
 | Papel | Hexes |
 |---|---|
-| CATEGORICA | `#6161FF #EA580C #0D9488 #C026D3 #A16207 #65A30D` |
+| CATEGORICA | `#0072B2 #D55E00 #009E73 #C026D3 #A16207 #0284C7` |
 | SEQUENCIAL | escala sequencial do perfil |
 | ORDINAL light / dark | rampa ordinal do perfil ativo (light / dark) |
-| DIVERGENTE light | `#EA580C #ECA48E #E0E4F0 #9AA7FC #6161FF` |
-| ESTADO | `#197B42 #754E13 #B6363A`, nunca como série |
-| SUPERFICIE | `#FFFFFF` / `#1A1A3B` |
+| DIVERGENTE light | `#D55E00 #EBB194 #E5E7EB #8BB8D9 #0072B2` |
+| ESTADO | `#166534 #854D0E #991B1B`, nunca como série |
+| SUPERFICIE | `#FFFFFF` / `#0F172A` |
 
-Mudou um hex em `~/dev/vizctl/internal/tokens/tokens.go`: rode
+Mudou um hex em `internal/tokens/default_tokens.json` (ou em `~/.config/vizctl/tokens.json`): rode
 
 ```bash
 vizctl validate-palette "#hex,#hex,..." --mode light
-vizctl validate-palette "#hex,#hex,..." --mode dark --surface "#1A1A3B"
+vizctl validate-palette "#hex,#hex,..." --mode dark --surface "#0F172A"
 vizctl validate-palette "#hex,#hex,..." --ordinal
 ```
 

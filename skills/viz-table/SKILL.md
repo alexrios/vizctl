@@ -74,7 +74,7 @@ Regras que o lint não vê (as demais estão em `references/regras.md` com `lint
   total e no fim [Schwabish G2; Tufte Envisioning cap. 3]. Em markdown isso é dado pelo
   renderizador; não tente simular com caracteres.
 - Grupos de linhas separados por espaço, não por linha [Tufte Envisioning cap. 3].
-- Destaque só com cor de estado do DSM (`#197B42`, `#754E13`, `#B6363A`), um por tabela,
+- Destaque só com cor de estado do perfil (`#166534`, `#854D0E`, `#991B1B`), um por tabela,
   e só quando o valor tem semântica de estado [Schwabish G8]. Em células HTML destacadas,
   inclua **redundância não cromática** (negrito + nota de limiar, ex.: `> 20%`). Nenhum emoji, ícone decorativo
   ou seta em célula; sparkline ou mini barra só quando a pergunta é tendência ou ranking
@@ -91,8 +91,8 @@ Tabela 1. Latência por serviço, produção, agosto de 2026.
 
 | Serviço | Requisições (mil/dia) | p50 (ms) | p95 (ms) |
 |---|---:|---:|---:|
-| ms-documents | 1.240,5 | 385,0 | 5.300,0 |
-| ms-signature | 312,0 | 610,2 | 6.010,4 |
+| svc-orders | 1.240,5 | 385,0 | 5.300,0 |
+| svc-billing | 312,0 | 610,2 | 6.010,4 |
 | api (monólito) | 98,7 | 120,0 | 890,0 |
 | **Total** | **1.651,2** | **n/a** | **n/a** |
 

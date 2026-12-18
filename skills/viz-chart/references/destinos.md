@@ -36,9 +36,9 @@ Detalhes quando a tabela do SKILL.md não basta.
   `https://cdnjs.cloudflare.com/ajax/libs/...` com versão exata; passe
   `{"config": <theme.json>, "actions": false}`.
 - Dark: respeite `prefers-color-scheme` e `data-theme`; troque `background`
-  para `#1A1A3B` e textos para `#F5F5FF`/`#C1C1FB` (mesmo overlay `--dark` de
+  para `#0F172A` e textos para `#F8FAFC`/`#CBD5E1` (mesmo overlay `--dark` de
   `vizctl render-chart`). A CATEGORICA é a mesma nos dois modos; ORDINAL e
-  DIVERGENTE têm variante dark em `vizctl tokens` (`~/dev/vizctl/internal/tokens/tokens.go`).
+  DIVERGENTE têm variante dark em `vizctl tokens`.
 - Locale no browser: `vegaEmbed(el, spec, {formatLocale, timeFormatLocale})`
   com os mesmos dicionários pt-BR embutidos no `vizctl render-chart` (`~/dev/vizctl/internal/chartrender`).
 - Tooltip é padrão em artifact: adicione `"tooltip": true` na marca. Em PNG e

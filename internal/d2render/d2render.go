@@ -42,7 +42,7 @@ Saídas (ao menos um -o/--out, --preview-1x ou --preview é obrigatório):
       --preview          Atalho para --preview-1x <stem>-1x.png ao lado do primeiro -o (ou do .d2)
 
 Flags do D2:
-      --layout ENGINE    Motor de layout: tala, elk ou dagre (padrão: tala quando embutido no d2 ou via d2plugin-tala)
+      --layout ENGINE    Motor de layout: tala, elk ou dagre (padrão: tala)
       --theme ID         ID do tema claro do D2
       --dark-theme ID    ID do tema escuro do D2
       --pad PX           Padding em pixels ao redor do diagrama
@@ -168,9 +168,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 	layout := opts.layout
 	if !opts.hasLayout {
-		if hasTalaLayout(ctx, d2Bin) {
-			layout = "tala"
-		}
+		layout = "tala"
 	}
 
 	var (
@@ -345,19 +343,6 @@ func isWithinOrEqual(child, dir string) bool {
 		return true
 	}
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
-}
-
-func hasTalaLayout(ctx context.Context, d2Bin string) bool {
-	if _, err := exec.LookPath("d2plugin-tala"); err == nil {
-		return true
-	}
-	probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(probeCtx, d2Bin, "layout").Output()
-	if err != nil {
-		return false
-	}
-	return strings.Contains(strings.ToLower(string(out)), "tala")
 }
 
 func invokeD2(ctx context.Context, d2Bin, inputPath, outPath, layout string, opts options, hasScale bool, scale float64) error {

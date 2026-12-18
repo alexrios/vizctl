@@ -1,2 +1,48 @@
 [tools]
 go = "1.27.5"
+
+[tasks.build]
+description = "Build the vizctl binary"
+run = "mkdir -p bin && go build -o bin/vizctl ./cmd/vizctl"
+
+[tasks.test]
+description = "Run unit and integration tests"
+run = "go test -race -count=1 ./..."
+
+[tasks.lint]
+description = "Check Go formatting and run go vet"
+run = '''
+files="$(gofmt -l .)"
+if [ -n "$files" ]; then
+  echo "GOFMT FAIL"
+  echo "$files"
+  exit 1
+fi
+go vet ./...
+echo "LINT OK"
+'''
+
+[tasks.install]
+description = "Build vizctl and symlink into ~/.local/bin/vizctl"
+depends = ["build"]
+run = '''
+mkdir -p "$HOME/.local/bin"
+ln -sfn "$PWD/bin/vizctl" "$HOME/.local/bin/vizctl"
+echo "Installed $HOME/.local/bin/vizctl -> $PWD/bin/vizctl"
+'''
+
+[tasks.install-skills]
+description = "Symlink skills/ into ~/.agents, ~/.claude, and ~/.gemini"
+run = '''
+mkdir -p "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.gemini/config/skills"
+for s in viz-arch viz-chart viz-table draw-excalidraw draw-excalidraw-pt-br; do
+  ln -sfn "$PWD/skills/$s" "$HOME/.agents/skills/$s"
+done
+for s in viz-arch viz-chart viz-table; do
+  ln -sfn "$HOME/.agents/skills/$s" "$HOME/.claude/skills/$s"
+done
+ln -sfn "$HOME/.agents/skills/viz-arch" "$HOME/.gemini/config/skills/viz-arch"
+ln -sfn "$PWD/skills/draw-excalidraw" "$HOME/.gemini/config/skills/draw-excalidraw"
+ln -sfn "$PWD/skills/draw-excalidraw-pt-br" "$HOME/.gemini/config/skills/draw-excalidraw-pt-br"
+echo "Installed skills from $PWD/skills"
+'''

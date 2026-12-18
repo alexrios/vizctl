@@ -9,6 +9,12 @@ Single offline Go CLI for linting, leak-checking, palette validation, token insp
 ## Install
 
 ```sh
+brew install alexrios/tap/vizctl
+```
+
+Or with Go:
+
+```sh
 go install github.com/alexrios/vizctl/cmd/vizctl@latest
 ```
 

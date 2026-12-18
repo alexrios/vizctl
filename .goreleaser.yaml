@@ -32,6 +32,7 @@ archives:
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats: [tar.gz]
     files:
+      - LICENSE
       - README.md
       - THIRD_PARTY_NOTICES.md
 
@@ -51,24 +52,22 @@ changelog:
       - "^chore:"
       - "^ci:"
 
-# Optional Homebrew tap publication to alexrios/homebrew-tap (Casks/vizctl.rb).
-# Uncomment once github.com/alexrios/vizctl is published and HOMEBREW_TAP_GITHUB_TOKEN is set.
-# homebrew_casks:
-#   - name: vizctl
-#     repository:
-#       owner: alexrios
-#       name: homebrew-tap
-#       branch: main
-#       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
-#     directory: Casks
-#     homepage: "https://github.com/alexrios/vizctl"
-#     description: "Offline Go CLI for linting, leak-checking, and rendering Excalidraw, D2, Vega-Lite, and data tables"
-#     commit_author:
-#       name: Alex Rios
-#       email: alex.rios1337@gmail.com
-#     hooks:
-#       post:
-#         install: |
-#           if OS.mac?
-#             system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/vizctl"]
-#           end
+homebrew_casks:
+  - name: vizctl
+    repository:
+      owner: alexrios
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    directory: Casks
+    homepage: "https://github.com/alexrios/vizctl"
+    description: "Offline Go CLI for linting, leak-checking, and rendering Excalidraw, D2, Vega-Lite, and data tables"
+    commit_author:
+      name: Alex Rios
+      email: alex.rios1337@gmail.com
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/vizctl"]
+          end

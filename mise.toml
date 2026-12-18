@@ -1,5 +1,6 @@
 [tools]
 go = "1.27.5"
+goreleaser = "2.16.0"
 
 [tasks.build]
 description = "Build the vizctl binary"
@@ -46,3 +47,16 @@ ln -sfn "$PWD/skills/draw-excalidraw" "$HOME/.gemini/config/skills/draw-excalidr
 ln -sfn "$PWD/skills/draw-excalidraw-pt-br" "$HOME/.gemini/config/skills/draw-excalidraw-pt-br"
 echo "Installed skills from $PWD/skills"
 '''
+
+[tasks."release:check"]
+description = "Validate .goreleaser.yaml"
+run = "goreleaser check"
+
+[tasks."release:snapshot"]
+description = "Build a local snapshot release (all targets, no publish)"
+run = "goreleaser release --snapshot --clean"
+
+[tasks.release]
+description = "Cut a release with GoReleaser (CI-only, needs GITHUB_TOKEN + HOMEBREW_TAP_GITHUB_TOKEN)"
+run = "goreleaser release --clean"
+

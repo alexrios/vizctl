@@ -163,15 +163,15 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(opts.timeoutMS)*time.Millisecond)
+	defer cancel()
+
 	layout := opts.layout
 	if !opts.hasLayout {
 		if hasTalaLayout(ctx, d2Bin) {
 			layout = "tala"
 		}
 	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(opts.timeoutMS)*time.Millisecond)
-	defer cancel()
 
 	var (
 		svgOutputs []string

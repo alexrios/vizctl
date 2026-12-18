@@ -9,7 +9,12 @@ Single offline Go CLI for linting, leak-checking, palette validation, token insp
 ## Install
 
 ```sh
-mise install
+go install github.com/alexrios/vizctl/cmd/vizctl@latest
+```
+
+Or from a local clone (`mise` is optional; it pins Go `1.27.5`):
+
+```sh
 make install         # build and link ~/.local/bin/vizctl
 make install-skills  # link skills/ into ~/.agents, ~/.claude, ~/.gemini
 vizctl doctor        # check d2, tala, Chrome, profiles, and skill links

@@ -238,8 +238,14 @@ func runWithFontsDir(args []string, fontsDirOverride string, stdout, stderr io.W
 			fontsDir = filepath.Join(home, "Library", "Fonts")
 		}
 	}
+	var activeFont string
+	if cfg, ok := spec["config"].(map[string]any); ok {
+		if f, ok := cfg["font"].(string); ok {
+			activeFont = f
+		}
+	}
 	fonts, hasOutfit := discoverOutfitFonts(fontsDir)
-	if !hasOutfit {
+	if !hasOutfit && strings.Contains(strings.ToLower(activeFont), "outfit") {
 		fmt.Fprintln(stderr, "aviso: Outfit não encontrada em ~/Library/Fonts; o render cai para Helvetica/Arial")
 	}
 

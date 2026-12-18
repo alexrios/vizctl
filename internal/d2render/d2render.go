@@ -380,6 +380,7 @@ func invokeD2(ctx context.Context, d2Bin, inputPath, outPath, layout string, opt
 		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg != "" {
+			msg = cleanD2ErrorPaths(msg, inputPath)
 			return fmt.Errorf("d2 falhou: %s", msg)
 		}
 		return fmt.Errorf("d2 falhou: %w", err)
@@ -388,6 +389,21 @@ func invokeD2(ctx context.Context, d2Bin, inputPath, outPath, layout string, opt
 		return fmt.Errorf("ajustando permissões de '%s': %w", outPath, err)
 	}
 	return nil
+}
+
+func cleanD2ErrorPaths(msg, inputPath string) string {
+	base := filepath.Base(inputPath)
+	clean := filepath.Clean(inputPath)
+	// d2 sometimes prints deeply traversed relative paths (e.g. ../../../../../tmp/.../a.d2)
+	// in compiler errors; collapse them to the clean filename.
+	msg = strings.ReplaceAll(msg, clean, base)
+	for _, token := range strings.Fields(msg) {
+		if strings.HasPrefix(token, "../") && strings.HasSuffix(strings.TrimRight(token, ":"), base) {
+			trimmed := strings.TrimRight(token, ":")
+			msg = strings.ReplaceAll(msg, trimmed, base)
+		}
+	}
+	return msg
 }
 
 func writePreview1x(ctx context.Context, d2Bin, inputPath, previewPath, pngSource, layout string, opts options) error {

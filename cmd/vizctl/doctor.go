@@ -117,7 +117,7 @@ func checkSkills(w io.Writer) {
 			}
 			_, _ = fmt.Fprintf(w, "[ok]   skill/%-22s %s\n", s, p)
 		} else {
-			_, _ = fmt.Fprintf(w, "[miss] skill/%-22s not installed (run make install-skills)\n", s)
+			_, _ = fmt.Fprintf(w, "[miss] skill/%-22s not installed (run mise run install-skills)\n", s)
 		}
 	}
 }

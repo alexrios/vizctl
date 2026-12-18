@@ -47,7 +47,7 @@
     }
   },
   "chart_palettes": {
-    "categorical": ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#8A5A00", "#56B4E9"],
+    "categorical": ["#0072B2", "#D55E00", "#009E73", "#C026D3", "#A16207", "#0284C7"],
     "sequential": ["#DBEAFE", "#BFDBFE", "#93C5FD", "#60A5FA", "#3B82F6", "#2563EB", "#1D4ED8"],
     "ordinal": {
       "light": ["#60A5FA", "#3B82F6", "#2563EB", "#1D4ED8", "#1E40AF"],

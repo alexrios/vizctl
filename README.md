@@ -1,6 +1,6 @@
 # vizctl
 
-Single offline Go CLI for linting, leak-checking, palette validation, token inspection, and rendering across Excalidraw (`godraw` embedded), D2, Vega-Lite, and data tables.
+Single offline Go CLI for linting, leak-checking, palette validation, token inspection, and rendering across Excalidraw (`godraw` embedded), D2, Vega-Lite (`vego` embedded, pure Go — zero Chrome/JS), and data tables.
 
 ![One command: lint, render, leak-check, and 1x preview](docs/pipeline.png)
 
@@ -23,7 +23,7 @@ Or from a local clone via [`mise`](https://mise.jdx.dev) (pins Go `1.27.5`):
 ```sh
 mise run install         # build and link ~/.local/bin/vizctl
 mise run install-skills  # link skills/ into ~/.agents, ~/.claude, ~/.gemini
-vizctl doctor            # check d2, Chrome, profiles, and skill links
+vizctl doctor            # check d2, profiles, and skill links
 ```
 
 ## Agent Setup
@@ -36,7 +36,7 @@ Set up `vizctl` (`v0.2.4`, https://github.com/alexrios/vizctl) on this workstati
 1. Install the binary via Homebrew tap:
    - `brew install alexrios/tap/vizctl`
 2. To install the 5 bundled skills (`viz-arch`, `viz-chart`, `viz-table`, `draw-excalidraw`, `draw-excalidraw-pt-br`): clone `https://github.com/alexrios/vizctl.git` at tag `v0.2.4` into `~/dev/vizctl` and symlink each skill from `~/dev/vizctl/skills/<skill>` into `~/.agents/skills/`, `~/.claude/skills/`, and `~/.gemini/config/skills/` (if `mise` is available, run `mise run install-skills` inside `~/dev/vizctl`).
-3. Run `vizctl doctor` and report the status of each item (`d2`, `chrome`, profiles under `~/.config/vizctl/`, and the 5 skill symlinks). Do not install optional dependencies (`d2`, Chrome) without asking first.
+3. Run `vizctl doctor` and report the status of each item (`d2`, profiles under `~/.config/vizctl/`, and the 5 skill symlinks). Do not install optional dependencies (`d2`) without asking first.
 4. If I have an organization token/theme addon repo (`tokens.json`, `theme.json`, `theme-dark.json`), ask for its path before configuring `~/.config/vizctl/`. Otherwise keep the embedded neutral default profile.
 5. Verify the setup by running `vizctl version` (expected: `0.2.4`) and `vizctl tokens --scope chart --format json`.
 ```
@@ -94,4 +94,4 @@ goreleaser release --snapshot --clean
 
 ## License
 
-[AGPL-3.0](LICENSE). Embedded third-party notices live in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (`godraw` MIT, Vega v5 BSD-3-Clause, Vega-Lite v5 BSD-3-Clause).
+[AGPL-3.0](LICENSE). Embedded third-party notices live in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (`godraw` MIT, `vego` MIT).

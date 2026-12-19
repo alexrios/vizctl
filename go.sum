@@ -22,6 +22,8 @@ github.com/ajstarks/svgo v0.0.0-20211024235047-1546f124cd8b h1:slYM766cy2nI3BwyR
 github.com/ajstarks/svgo v0.0.0-20211024235047-1546f124cd8b/go.mod h1:1KcenG0jGWcpt8ov532z81sp/kMMUG485J2InIOyADM=
 github.com/alexrios/godraw v0.1.0 h1:gq3jlpTIfdQPvRPzvov8twd/w93d+AMTJZVlpBCAUMk=
 github.com/alexrios/godraw v0.1.0/go.mod h1:3s4PNMYEoeFiqLBtK2jHC8miCMbugzGa39vfa8QkwhQ=
+github.com/alexrios/vego v0.1.0 h1:jbUa2iz9vo2uZajm7jnolNhWH63ji/QbESb2sSOO+4Y=
+github.com/alexrios/vego v0.1.0/go.mod h1:4p6G3265aOrZXzfS8jnZtrJxVh7Ja2TwZMQZPkjweos=
 github.com/andybalholm/brotli v1.2.2 h1:HzTuoo2ErYQqf5qvcJInB8uvqSVxRttzkFexPWtnceM=
 github.com/andybalholm/brotli v1.2.2/go.mod h1:rzTDkvFWvIrjDXZHkuS16NPggd91W3kUSvPlQ1pLaKY=
 github.com/benoitkugler/pstokenizer v1.0.0/go.mod h1:l1G2Voirz0q/jj0TQfabNxVsa8HZXh/VMxFSRALWTiE=

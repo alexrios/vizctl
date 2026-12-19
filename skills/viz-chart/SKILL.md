@@ -115,18 +115,19 @@ vizctl render-chart nome.vl.json -o nome.png --scale 2 --dark
 ```
 
 `vizctl render-chart` (alias: `render`) aceita `-o`/`--out` repetível para gerar
-múltiplos alvos `.svg` e `.png` em uma única passagem headless e executa
-**`lint-chart` (`L1`..`L12`) e `leak-check` em processo por padrão** (abortando
-com `exit 1` antes de abrir o Chrome em qualquer falha `L1`..`L8` ou se houver
-vazamento na spec ou nos SVGs; `--no-lint` e `--no-leak-check` desativam quando
-necessário, e `--deny-list FILE` / `--allow-host HOST` são repassados ao
-`leak-check`). O binário embute Vega e Vega-Lite offline via Go: funde
+múltiplos alvos `.svg` e `.png` em uma única passagem em Go puro (sem Chrome e
+sem JavaScript, via `vego` embutido) e executa **`lint-chart` (`L1`..`L12`) e
+`leak-check` em processo por padrão** (abortando com `exit 1` antes de
+renderizar em qualquer falha `L1`..`L8` ou se houver vazamento na spec ou nos
+SVGs; `--no-lint` e `--no-leak-check` desativam quando necessário, e
+`--deny-list FILE` / `--allow-host HOST` são repassados ao `leak-check`). O
+binário embute o motor Vega-Lite v5 offline em Go puro (`vego`): funde
 `theme.json` embutido por baixo do `config` da spec (a spec vence), embute
-dados locais de `data.url` (`.csv` ou `.json`), serve fontes de
-`~/Library/Fonts` e injeta os locales numérico e temporal pt-BR sem dependências
-externas. `--dark` troca a superfície para `#0F172A` e os textos para os tons
-claros (`--no-theme` desativa o tema padrão e `--theme ARQUIVO` aplica um JSON
-customizado).
+dados locais de `data.url` (`.csv` ou `.json`), carrega fontes de
+`~/Library/Fonts` (com fallback embutido sem tofu em CI/Linux) e injeta os
+locales numérico e temporal pt-BR sem dependências externas. `--dark` troca a
+superfície para `#0F172A` e os textos para os tons claros (`--no-theme` desativa
+o tema padrão e `--theme ARQUIVO` aplica um JSON customizado).
 
 `vizctl` substitui todos os scripts locais desta skill; `~/.config/vizctl/theme.json`
 e `custom .mplstyle` permanecem disponíveis como ativos estáticos de tema.

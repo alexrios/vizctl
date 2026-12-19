@@ -31,11 +31,11 @@ Commands:
   leak-check         Scan diagrams/specs for leaked paths, URLs, emails, secrets, and deny-list terms
   validate-palette   Validate categorical or ordinal hex palettes in OKLab + Machado 2009 CVD + WCAG
   lint-chart         Lint Vega-Lite v5 specs against chart canon rules (L1..L12) (alias: lint-spec)
-  render-chart       Lint, leak-check, and render Vega-Lite v5 specs offline to SVG/PNG with active theme (alias: render)
+  render-chart       Lint, leak-check, and render Vega-Lite v5 specs offline in pure Go via embedded vego (alias: render)
   lint-table         Lint Markdown pipe tables and HTML <table class="viz"> artifacts (T1..T14)
   tokens             Inspect design tokens from profile JSON or embedded neutral default
   doctor             Check local optional tools, active token/theme profiles, and installed skills
-  version            Show vizctl and embedded godraw/Vega/Vega-Lite versions
+  version            Show vizctl and embedded godraw/vego versions
   help               Show help for vizctl or a specific command
 
 Run "vizctl <command> --help" or "vizctl help <command>" for command flags.
@@ -85,11 +85,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		_, _ = fmt.Fprintf(
 			stdout,
-			"vizctl %s (godraw %s, vega %s, vega-lite %s)\n",
+			"vizctl %s (godraw %s, vego %s)\n",
 			version,
 			excalidraw.GodrawVersion(),
-			chartrender.VegaVersion,
-			chartrender.VegaLiteVersion,
+			chartrender.VegoVersion(),
 		)
 		return 0
 	default:

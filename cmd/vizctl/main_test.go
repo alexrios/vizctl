@@ -36,8 +36,23 @@ func TestDispatchHelpAndVersion(t *testing.T) {
 			t.Fatalf("run(%v) = %d, stderr=%s", args, code, errBuf.String())
 		}
 		s := out.String()
-		if !strings.Contains(s, "vizctl "+version) || !strings.Contains(s, "godraw ") || !strings.Contains(s, "vega 5.") {
+		if !strings.Contains(s, "vizctl "+version) || !strings.Contains(s, "godraw ") || !strings.Contains(s, "vego ") {
 			t.Errorf("unexpected version output: %s", s)
+		}
+	}
+
+	// doctor must report vego and must not check Chrome.
+	{
+		var out, errBuf bytes.Buffer
+		if code := run([]string{"doctor"}, &out, &errBuf); code != 0 {
+			t.Fatalf("run([doctor]) = %d, stderr=%s", code, errBuf.String())
+		}
+		s := out.String()
+		if !strings.Contains(s, "vego ") {
+			t.Errorf("doctor missing vego version:\n%s", s)
+		}
+		if strings.Contains(strings.ToLower(s), "chrome") {
+			t.Errorf("doctor unexpectedly mentions chrome:\n%s", s)
 		}
 	}
 }

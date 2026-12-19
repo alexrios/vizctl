@@ -1,8 +1,8 @@
 # Third-party notices
 
-`vizctl` embeds offline rendering engines as Go libraries and static JavaScript
-bundles so all diagram and chart commands execute locally without runtime
-network requests or external Python/CLI toolchains.
+`vizctl` embeds offline pure-Go rendering engines as Go libraries so all diagram
+and chart commands execute locally without runtime network requests, headless
+browsers, JavaScript bundles, or external Python/CLI toolchains.
 
 ## godraw (`v0.1.0`)
 
@@ -17,26 +17,15 @@ rasterize `.excalidraw` JSON v2 scenes to SVG and PNG.
 - SPDX license identifier: `MIT`
 - Upstream license notice: https://github.com/alexrios/godraw/blob/v0.1.0/LICENSE
 
-## Vega (`v5.33.1`)
+## vego (`v0.1.0`)
 
-`internal/chartrender` embeds the official minified Vega v5 client bundle for
-offline headless compilation and rendering.
+`internal/chartrender` embeds `github.com/alexrios/vego` directly as an
+in-process pure-Go (`CGO_ENABLED=0`) library to parse, validate, compile, and
+render Vega-Lite v5 specifications directly to SVG and PNG with zero Chrome and
+zero JavaScript runtime dependencies.
 
-- Upstream project: https://github.com/vega/vega
-- Version: `5.33.1`
-- Copyright: University of Washington Interactive Data Lab
-- SPDX license identifier: `BSD-3-Clause`
-- Upstream license notice: https://github.com/vega/vega/blob/v5.33.1/LICENSE
-- Embedded asset: `internal/chartrender/assets/vega.min.js`
-
-## Vega-Lite (`v5.23.0`)
-
-`internal/chartrender` embeds the official minified Vega-Lite v5 compiler bundle
-for offline spec compilation.
-
-- Upstream project: https://github.com/vega/vega-lite
-- Version: `5.23.0`
-- Copyright: University of Washington Interactive Data Lab
-- SPDX license identifier: `BSD-3-Clause`
-- Upstream license notice: https://github.com/vega/vega-lite/blob/v5.23.0/LICENSE
-- Embedded asset: `internal/chartrender/assets/vega-lite.min.js`
+- Upstream project: https://github.com/alexrios/vego
+- Version: `v0.1.0`
+- Copyright: Alex Rios
+- SPDX license identifier: `MIT`
+- Embedded fallback fonts: Go Font Family (`golang.org/x/image/font/gofont`, `BSD-3-Clause`)

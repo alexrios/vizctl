@@ -2,7 +2,10 @@ module github.com/alexrios/vizctl
 
 go 1.27
 
-require github.com/alexrios/godraw v0.1.0
+require (
+	github.com/alexrios/godraw v0.1.0
+	github.com/alexrios/vego v0.1.0
+)
 
 require (
 	codeberg.org/go-pdf/fpdf v0.12.0 // indirect

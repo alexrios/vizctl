@@ -16,18 +16,17 @@ import (
 func runDoctor(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		if args[0] == "-h" || args[0] == "--help" {
-			_, _ = io.WriteString(stdout, "Usage: vizctl doctor\n\nCheck local optional tools (d2 with bundled TALA, Chrome), active token/theme profiles, and installed skill symlinks.\n")
+			_, _ = io.WriteString(stdout, "Usage: vizctl doctor\n\nCheck local optional tools (d2 with bundled TALA), active token/theme profiles, and installed skill symlinks.\n")
 			return 0
 		}
 		_, _ = fmt.Fprintln(stderr, "vizctl doctor: takes no arguments")
 		return 2
 	}
 
-	_, _ = fmt.Fprintf(stdout, "vizctl %s (godraw %s, vega %s, vega-lite %s)\n\n",
-		version, excalidraw.GodrawVersion(), chartrender.VegaVersion, chartrender.VegaLiteVersion)
+	_, _ = fmt.Fprintf(stdout, "vizctl %s (godraw %s, vego %s)\n\n",
+		version, excalidraw.GodrawVersion(), chartrender.VegoVersion())
 
 	checkBin(stdout, "d2", "required only for vizctl render-d2 (bundles TALA layout)")
-	checkChrome(stdout)
 
 	if p := tokens.ActiveProfilePath(); p != "" {
 		_, _ = fmt.Fprintf(stdout, "[ok]   tokens profile: %s\n", p)
@@ -47,32 +46,6 @@ func checkBin(w io.Writer, name, note string) {
 		return
 	}
 	_, _ = fmt.Fprintf(w, "[miss] %-14s not found (%s)\n", name, note)
-}
-
-func checkChrome(w io.Writer) {
-	if env := strings.TrimSpace(os.Getenv("CHROME_PATH")); env != "" {
-		if _, err := os.Stat(env); err == nil {
-			_, _ = fmt.Fprintf(w, "[ok]   %-14s %s (CHROME_PATH)\n", "chrome", env)
-			return
-		}
-	}
-	candidates := []string{
-		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-		"/Applications/Chromium.app/Contents/MacOS/Chromium",
-	}
-	for _, c := range candidates {
-		if _, err := os.Stat(c); err == nil {
-			_, _ = fmt.Fprintf(w, "[ok]   %-14s %s\n", "chrome", c)
-			return
-		}
-	}
-	for _, name := range []string{"google-chrome", "chromium", "chromium-browser"} {
-		if p, err := exec.LookPath(name); err == nil {
-			_, _ = fmt.Fprintf(w, "[ok]   %-14s %s\n", "chrome", p)
-			return
-		}
-	}
-	_, _ = fmt.Fprintln(w, "[miss] chrome         not found (required only for vizctl render-chart)")
 }
 
 func checkConfigFile(w io.Writer, name, envName string) {

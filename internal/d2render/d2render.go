@@ -1,5 +1,6 @@
 // Package d2render lints, leak-checks, and renders D2 architecture diagrams to
-// SVG and/or PNG (plus an optional <= 700px 1x PNG preview) in a single command.
+// SVG and/or PNG (plus an optional <= 700px 1x PNG preview) in a single command
+// using the embedded pure-Go github.com/d2lang/d2 library (tala, elk, dagre).
 package d2render
 
 import (
@@ -11,16 +12,39 @@ import (
 	"image/color"
 	"image/png"
 	"io"
+	"log/slog"
 	"math"
+	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/alexrios/vizctl/internal/d2lint"
 	"github.com/alexrios/vizctl/internal/leakcheck"
+	"github.com/d2lang/d2/d2graph"
+	"github.com/d2lang/d2/d2layouts/d2dagrelayout"
+	"github.com/d2lang/d2/d2layouts/d2elklayout"
+	"github.com/d2lang/d2/d2layouts/d2talalayout"
+	"github.com/d2lang/d2/d2lib"
+	"github.com/d2lang/d2/d2renderers/d2fonts"
+	"github.com/d2lang/d2/d2renderers/d2raster"
+	"github.com/d2lang/d2/d2renderers/d2scenebuild"
+	"github.com/d2lang/d2/d2renderers/d2svg"
+	"github.com/d2lang/d2/d2renderers/d2svgimport"
+	"github.com/d2lang/d2/d2target"
+	"github.com/d2lang/d2/d2themes"
+	"github.com/d2lang/d2/d2themes/d2themescatalog"
+	"github.com/d2lang/d2/lib/imageasset"
+	"github.com/d2lang/d2/lib/imgbundler"
+	d2log "github.com/d2lang/d2/lib/log"
+	d2png "github.com/d2lang/d2/lib/png"
+	"github.com/d2lang/d2/lib/simplelog"
+	"github.com/d2lang/d2/lib/textmeasure"
+	d2version "github.com/d2lang/d2/lib/version"
 )
 
 const (
@@ -28,13 +52,101 @@ const (
 	minTimeoutMS     = 1
 	maxTimeoutMS     = 600_000
 	previewMaxWidth  = 700
+
+	// Production resource ceilings mirroring d2cli/raster.go.
+	rasterMaxDimension                = 32_768
+	rasterMaxPixels             int64 = 64 * 1024 * 1024
+	rasterMaxNodes                    = 1_000_000
+	rasterMaxDepth                    = 1_024
+	rasterMaxPathCommands             = 10_000_000
+	rasterMaxTextRunesPerRun          = 100_000
+	fontAssetReserve                  = 64
+	fontAssetByteReserve        int64 = 64 * 1024 * 1024
+	rasterMaxFontFacesPerText         = fontAssetReserve
+	rasterMaxTextCoverageChecks int64 = 10_000_000
+	rasterMaxTextShapingRuns          = 100_000
+	rasterMaxAnimationTracks          = 1_000_000
+	rasterMaxAnimationKeyframes       = 10_000_000
+	rasterMaxOffscreenBytes     int64 = 512 * 1024 * 1024
+	rasterMaxEvenOddClipWork    int64 = 250_000_000
+	rasterMaxScanlineWork       int64 = 4_000_000_000
+
+	rasterMaxAssets           = 4_096
+	rasterMaxAssetBytes int64 = 512 * 1024 * 1024
+	rasterMaxDecoded    int64 = 512 * 1024 * 1024
+
+	fontMaxCoverageChecks      int64 = 50_000_000
+	fontSearchDirectoryEntries       = 20_000
+	fontSearchFiles                  = 4_096
+	fontSearchFaces                  = 8_192
+	fontSearchCoverageChecks         = 10_000_000
+	fontSearchFileBytes        int64 = 32 * 1024 * 1024
+	fontSearchScannedBytes     int64 = 256 * 1024 * 1024
+	fontSearchResolvedBytes    int64 = 2 * fontAssetByteReserve
+	fontBundledCopyBytes       int64 = 8 * 1024 * 1024
+	fontBundledResolvedBytes         = fontBundledCopyBytes + fontSearchResolvedBytes
+
+	imageAssetMaxBytes                  int64 = 32 * 1024 * 1024
+	imageAssetMaxCount                        = rasterMaxAssets - fontAssetReserve
+	imageAssetMaxCumulativeEncodedBytes int64 = rasterMaxAssetBytes - fontAssetByteReserve
+	imageAssetMaxCumulativeDecodedBytes int64 = rasterMaxDecoded
+
+	rasterMaxLinkRegions     = 4_096
+	rasterMaxLinkStringBytes = 1 * 1024 * 1024
+
+	svgMaxBytes                        = 64 * 1024
+	svgMaxDepth                        = 32
+	svgMaxElements                     = 256
+	svgMaxAttributes                   = 512
+	svgMaxAttributeBytes               = 64 * 1024
+	svgMaxPathCommands                 = 4_096
+	svgMaxTransformFunctions           = 128
+	svgMaxUseDepth                     = 8
+	svgMaxResources                    = 64
+	svgDocumentMaxSourceBytes          = 1 * 1024 * 1024
+	svgDocumentMaxElements             = 4_096
+	svgDocumentMaxAttributes           = 8_192
+	svgDocumentMaxAttributeBytes       = 1 * 1024 * 1024
+	svgDocumentMaxPathCommands         = 65_536
+	svgDocumentMaxTransformFunctions   = 2_048
+	svgDocumentMaxDeclaredResources    = 1_024
+	svgDocumentMaxExpandedUseInstances = 1_024
 )
+
+func init() {
+	if v := D2Version(); v != "" && v != "embedded" {
+		d2version.Version = v
+	}
+}
+
+// D2Version returns the module version of github.com/d2lang/d2 from
+// runtime/debug.ReadBuildInfo(), falling back to "embedded" when build info is
+// unavailable.
+func D2Version() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info == nil {
+		return "embedded"
+	}
+	for _, dep := range info.Deps {
+		if dep == nil || dep.Path != "github.com/d2lang/d2" {
+			continue
+		}
+		v := dep.Version
+		if dep.Replace != nil && dep.Replace.Version != "" {
+			v = dep.Replace.Version
+		}
+		if v != "" && v != "(devel)" {
+			return v
+		}
+	}
+	return "embedded"
+}
 
 const usageText = `Uso:
   vizctl render-d2 <diagram.d2> [flags]
 
-Executa lint-d2 (D1..D7), leak-check e renderização D2 em SVG/PNG (mais preview 1x opcional)
-em uma única chamada.
+Executa lint-d2 (D1..D7), leak-check e renderização D2 offline (em Go puro,
+sem binário externo d2) em SVG/PNG (mais preview 1x opcional) em uma única chamada.
 
 Saídas (ao menos um -o/--out, --preview-1x ou --preview é obrigatório):
   -o, --out FILE         Arquivo de saída .svg ou .png (repetível)
@@ -57,7 +169,7 @@ Gates de qualidade e segurança (ligados por padrão):
       --allow-host HOST  Host adicional permitido no leak-check (repetível)
   -h, --help             Mostra esta ajuda
 
-Códigos de saída: 0 sucesso, 1 falha de lint/leak/render, 2 erro de uso/leitura/d2 ausente/deny-list.
+Códigos de saída: 0 sucesso, 1 falha de lint/leak/render, 2 erro de uso/leitura/deny-list.
 `
 
 type options struct {
@@ -77,6 +189,7 @@ type options struct {
 	pad          int
 	hasPad       bool
 	sketch       bool
+	hasSketch    bool
 	scale        float64
 	hasScale     bool
 	timeoutMS    int
@@ -93,6 +206,12 @@ type options struct {
 type outputTarget struct {
 	path string
 	ext  string // ".svg" or ".png"
+}
+
+type offlineRoundTripper struct{}
+
+func (offlineRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	return nil, fmt.Errorf("offline mode: remote image fetch blocked (%s)", req.URL.Redacted())
 }
 
 // Run executes the render-d2 CLI subcommand and returns its process exit code.
@@ -125,7 +244,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "render-d2: input path is a directory: %s\n", opts.inputPath)
 		return 2
 	}
-	if _, err := os.ReadFile(absInput); err != nil {
+	srcBytes, err := os.ReadFile(absInput)
+	if err != nil {
 		fmt.Fprintf(stderr, "render-d2: cannot read '%s': %v\n", opts.inputPath, err)
 		return 2
 	}
@@ -157,40 +277,71 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	d2Bin, err := exec.LookPath("d2")
-	if err != nil {
-		fmt.Fprintln(stderr, "render-d2: binário 'd2' não encontrado no PATH; instale o D2 (https://d2lang.com)")
-		return 2
-	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(opts.timeoutMS)*time.Millisecond)
 	defer cancel()
+	ctx = d2log.With(ctx, slog.New(slog.DiscardHandler))
 
 	layout := opts.layout
 	if !opts.hasLayout {
 		layout = "tala"
 	}
 
+	diagram, baseRenderOpts, err := compileDiagram(ctx, absInput, srcBytes, layout, opts)
+	if err != nil {
+		fmt.Fprintf(stderr, "render-d2: %v\n", err)
+		return 1
+	}
+
 	var (
 		svgOutputs []string
-		pngSource  string
 		written    []string
+		cachedSVG  []byte
+		cachedPNG  []byte
+		primaryImg *image.NRGBA
 	)
+
 	for _, t := range targets {
 		if err := os.MkdirAll(filepath.Dir(t.path), 0o755); err != nil {
 			fmt.Fprintf(stderr, "render-d2: erro criando diretório para '%s': %v\n", t.path, err)
 			return 1
 		}
-		if err := invokeD2(ctx, d2Bin, absInput, t.path, layout, opts, opts.hasScale, opts.scale); err != nil {
-			fmt.Fprintf(stderr, "render-d2: %v\n", err)
-			return 1
+		switch t.ext {
+		case ".svg":
+			if cachedSVG == nil {
+				cachedSVG, err = renderSVGBytes(ctx, absInput, diagram, baseRenderOpts, opts)
+				if err != nil {
+					fmt.Fprintf(stderr, "render-d2: %v\n", formatD2Error(ctx, err, absInput, opts.timeoutMS))
+					return 1
+				}
+			}
+			if err := writeFileMode(t.path, cachedSVG); err != nil {
+				fmt.Fprintf(stderr, "render-d2: %v\n", err)
+				return 1
+			}
+			svgOutputs = append(svgOutputs, t.path)
+		case ".png":
+			if cachedPNG == nil {
+				scale := 1.0
+				if opts.hasScale {
+					scale = opts.scale
+				}
+				primaryImg, err = renderPNGFrame(ctx, absInput, diagram, baseRenderOpts, scale)
+				if err != nil {
+					fmt.Fprintf(stderr, "render-d2: %v\n", formatD2Error(ctx, err, absInput, opts.timeoutMS))
+					return 1
+				}
+				cachedPNG, err = encodePNGWithExif(primaryImg)
+				if err != nil {
+					fmt.Fprintf(stderr, "render-d2: %v\n", err)
+					return 1
+				}
+			}
+			if err := writeFileMode(t.path, cachedPNG); err != nil {
+				fmt.Fprintf(stderr, "render-d2: %v\n", err)
+				return 1
+			}
 		}
 		written = append(written, t.path)
-		if t.ext == ".svg" {
-			svgOutputs = append(svgOutputs, t.path)
-		} else if t.ext == ".png" && pngSource == "" {
-			pngSource = t.path
-		}
 	}
 
 	if previewPath != "" {
@@ -198,7 +349,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "render-d2: erro criando diretório para '%s': %v\n", previewPath, err)
 			return 1
 		}
-		if err := writePreview1x(ctx, d2Bin, absInput, previewPath, pngSource, layout, opts); err != nil {
+		if err := writePreview1x(ctx, absInput, diagram, baseRenderOpts, primaryImg, cachedPNG, previewPath, opts.timeoutMS); err != nil {
 			fmt.Fprintf(stderr, "render-d2: erro gerando preview '%s': %v\n", previewPath, err)
 			return 1
 		}
@@ -217,6 +368,310 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%s escrito\n", filepath.Clean(out))
 	}
 	return 0
+}
+
+func compileDiagram(ctx context.Context, absInput string, srcBytes []byte, layout string, opts options) (*d2target.Diagram, d2svg.RenderOpts, error) {
+	var renderOpts d2svg.RenderOpts
+	if opts.hasTheme {
+		id := int64(opts.theme)
+		if d2themescatalog.Find(id) == (d2themes.Theme{}) {
+			return nil, renderOpts, fmt.Errorf("d2 falhou: tema %d não encontrado", id)
+		}
+		renderOpts.ThemeID = &id
+	}
+	if opts.hasDarkTheme {
+		id := int64(opts.darkTheme)
+		if d2themescatalog.Find(id) == (d2themes.Theme{}) {
+			return nil, renderOpts, fmt.Errorf("d2 falhou: tema escuro %d não encontrado", id)
+		}
+		renderOpts.DarkThemeID = &id
+	}
+	if opts.hasPad {
+		pad := int64(opts.pad)
+		renderOpts.Pad = &pad
+	}
+	if opts.hasSketch {
+		sketch := opts.sketch
+		renderOpts.Sketch = &sketch
+	}
+
+	ruler, err := textmeasure.NewRuler()
+	if err != nil {
+		return nil, renderOpts, fmt.Errorf("d2 falhou: inicializando medidor de texto: %w", err)
+	}
+
+	layoutCopy := layout
+	compileOpts := &d2lib.CompileOptions{
+		Ruler:          ruler,
+		InputPath:      absInput,
+		Layout:         &layoutCopy,
+		LayoutResolver: buildLayoutResolver(),
+		RouterResolver: buildRouterResolver(),
+		LayoutReuse:    true,
+		// FS is nil so d2ir resolves relative imports (including ../shared.d2)
+		// against filepath.Dir(absInput) on disk, matching d2 CLI semantics.
+	}
+
+	diagram, _, err := d2lib.Compile(ctx, string(srcBytes), compileOpts, &renderOpts)
+	if err != nil {
+		return nil, renderOpts, formatD2Error(ctx, err, absInput, opts.timeoutMS)
+	}
+	return diagram, renderOpts, nil
+}
+
+func buildLayoutResolver() func(engine string) (d2graph.LayoutGraph, error) {
+	return func(engine string) (d2graph.LayoutGraph, error) {
+		switch engine {
+		case "tala":
+			return func(ctx context.Context, g *d2graph.Graph) error {
+				opts := d2talalayout.DefaultOptions()
+				opts.Seeds = slices.Clone(opts.Seeds)
+				return d2talalayout.Layout(ctx, g, &opts)
+			}, nil
+		case "elk":
+			return func(ctx context.Context, g *d2graph.Graph) error {
+				return d2elklayout.Layout(ctx, g, nil)
+			}, nil
+		case "dagre":
+			return func(ctx context.Context, g *d2graph.Graph) error {
+				return d2dagrelayout.Layout(ctx, g, nil)
+			}, nil
+		default:
+			return nil, fmt.Errorf("layout engine desconhecido %q: esperado tala, elk ou dagre", engine)
+		}
+	}
+}
+
+func buildRouterResolver() func(engine string) (d2graph.RouteEdges, error) {
+	return func(engine string) (d2graph.RouteEdges, error) {
+		if engine == "tala" {
+			return d2talalayout.RouteEdges, nil
+		}
+		return nil, nil
+	}
+}
+
+func renderSVGBytes(ctx context.Context, absInput string, diagram *d2target.Diagram, baseOpts d2svg.RenderOpts, opts options) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	svgOpts := baseOpts
+	if opts.hasScale {
+		s := opts.scale
+		svgOpts.Scale = &s
+	} else {
+		svgOpts.Scale = nil
+	}
+	svgBytes, err := d2svg.Render(diagram, &svgOpts)
+	if err != nil {
+		return nil, err
+	}
+	svgBytes, err = imgbundler.BundleLocal(ctx, simplelog.Make(nil, nil, nil), absInput, svgBytes, false)
+	if err != nil {
+		return nil, err
+	}
+	if len(svgBytes) > 0 && svgBytes[len(svgBytes)-1] != '\n' {
+		svgBytes = append(svgBytes, '\n')
+	}
+	return svgBytes, nil
+}
+
+func renderPNGFrame(ctx context.Context, absInput string, diagram *d2target.Diagram, baseOpts d2svg.RenderOpts, scale float64) (*image.NRGBA, error) {
+	if diagram == nil {
+		return nil, errors.New("diagrama nulo")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	assetOpts, err := newOfflineAssetOptions(absInput)
+	if err != nil {
+		return nil, err
+	}
+	fontOpts, err := newFontFallbackOptions()
+	if err != nil {
+		return nil, err
+	}
+
+	// Render root board cleanly even if the source declares layers/scenarios/steps.
+	board := *diagram
+	board.Layers = nil
+	board.Scenarios = nil
+	board.Steps = nil
+
+	sketch := baseOpts.Sketch != nil && *baseOpts.Sketch
+	scaleCopy := scale
+	doc, err := d2scenebuild.Build(ctx, &board, d2scenebuild.Options{
+		Pad:             baseOpts.Pad,
+		Scale:           &scaleCopy,
+		Center:          baseOpts.Center,
+		ThemeID:         baseOpts.ThemeID,
+		ThemeOverrides:  baseOpts.ThemeOverrides,
+		MaxNodes:        rasterMaxNodes,
+		MaxPathCommands: rasterMaxPathCommands,
+		Sketch:          sketch,
+		SketchBudget: d2scenebuild.SketchBudget{
+			MaxOperationSets: rasterMaxNodes,
+			MaxOperations:    rasterMaxPathCommands,
+			MaxPathCommands:  rasterMaxPathCommands,
+		},
+		Assets: assetOpts,
+		Fonts:  fontOpts,
+		LinkBudget: d2scenebuild.LinkBudget{
+			MaxRegions:     rasterMaxLinkRegions,
+			MaxStringBytes: rasterMaxLinkStringBytes,
+		},
+		Appendix: true,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	frameOpts := d2raster.FrameOptions{
+		Scale:                 d2png.SCALE,
+		Background:            color.White,
+		MaxWidth:              rasterMaxDimension,
+		MaxHeight:             rasterMaxDimension,
+		MaxPixels:             rasterMaxPixels,
+		MaxNodes:              rasterMaxNodes,
+		MaxDepth:              rasterMaxDepth,
+		MaxPathCommands:       rasterMaxPathCommands,
+		MaxTextRunesPerRun:    rasterMaxTextRunesPerRun,
+		MaxFontFacesPerText:   rasterMaxFontFacesPerText,
+		MaxTextCoverageChecks: rasterMaxTextCoverageChecks,
+		MaxTextShapingRuns:    rasterMaxTextShapingRuns,
+		MaxAnimationTracks:    rasterMaxAnimationTracks,
+		MaxAnimationKeyframes: rasterMaxAnimationKeyframes,
+		MaxAssets:             rasterMaxAssets,
+		MaxAssetBytes:         rasterMaxAssetBytes,
+		MaxDecodedAssetBytes:  rasterMaxDecoded,
+		MaxImportDepth:        rasterMaxDepth,
+		MaxOffscreenBytes:     rasterMaxOffscreenBytes,
+		MaxEvenOddClipWork:    rasterMaxEvenOddClipWork,
+		MaxScanlineWork:       rasterMaxScanlineWork,
+	}
+	return d2raster.Render(ctx, doc, frameOpts)
+}
+
+func newOfflineAssetOptions(absInput string) (*d2scenebuild.AssetOptions, error) {
+	baseDir := ""
+	if absInput != "" {
+		baseDir = filepath.Dir(absInput)
+	}
+	resolver, err := imageasset.New(imageasset.Options{
+		BaseDir: baseDir,
+		HTTPClient: &http.Client{
+			Transport: offlineRoundTripper{},
+		},
+		Limits: imageasset.Limits{
+			MaxFetchedBytes:           min(imageAssetMaxBytes, imageAssetMaxCumulativeEncodedBytes),
+			MaxEncodedBytes:           min(imageAssetMaxBytes, imageAssetMaxCumulativeEncodedBytes),
+			MaxDecompressedBytes:      min(imageAssetMaxBytes, imageAssetMaxCumulativeEncodedBytes),
+			MaxSVGBytes:               svgMaxBytes,
+			MaxDecodedWidth:           rasterMaxDimension,
+			MaxDecodedHeight:          rasterMaxDimension,
+			MaxDecodedPixels:          rasterMaxPixels,
+			MaxAssets:                 imageAssetMaxCount,
+			MaxCumulativeEncodedBytes: imageAssetMaxCumulativeEncodedBytes,
+			MaxCumulativeDecodedBytes: imageAssetMaxCumulativeDecodedBytes,
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("inicializando resolver de imagens: %w", err)
+	}
+	return &d2scenebuild.AssetOptions{
+		Resolver: resolver,
+		SVGImportLimits: d2svgimport.Limits{
+			MaxBytes:              svgMaxBytes,
+			MaxDepth:              svgMaxDepth,
+			MaxElements:           svgMaxElements,
+			MaxAttributes:         svgMaxAttributes,
+			MaxAttributeBytes:     svgMaxAttributeBytes,
+			MaxPathCommands:       svgMaxPathCommands,
+			MaxTransformFunctions: svgMaxTransformFunctions,
+			MaxUseDepth:           svgMaxUseDepth,
+			MaxResources:          svgMaxResources,
+		},
+		SVGImportBudget: d2scenebuild.SVGImportBudget{
+			MaxSourceBytes:          svgDocumentMaxSourceBytes,
+			MaxElements:             svgDocumentMaxElements,
+			MaxAttributes:           svgDocumentMaxAttributes,
+			MaxAttributeBytes:       svgDocumentMaxAttributeBytes,
+			MaxPathCommands:         svgDocumentMaxPathCommands,
+			MaxTransformFunctions:   svgDocumentMaxTransformFunctions,
+			MaxDeclaredResources:    svgDocumentMaxDeclaredResources,
+			MaxExpandedUseInstances: svgDocumentMaxExpandedUseInstances,
+		},
+	}, nil
+}
+
+func newFontFallbackOptions() (*d2scenebuild.FontFallbackOptions, error) {
+	systemFontResolver, err := d2fonts.NewSystemFallbackResolver(d2fonts.SystemFallbackLimits{
+		MaxDirectoryEntries: fontSearchDirectoryEntries,
+		MaxFiles:            fontSearchFiles,
+		MaxFaces:            fontSearchFaces,
+		MaxRequestedRunes:   rasterMaxTextRunesPerRun,
+		MaxCoverageChecks:   fontSearchCoverageChecks,
+		MaxFileBytes:        fontSearchFileBytes,
+		MaxScannedBytes:     fontSearchScannedBytes,
+		MaxResolvedBytes:    fontSearchResolvedBytes,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("inicializando resolver de fontes do sistema: %w", err)
+	}
+	fontResolver, err := d2fonts.NewBundledFallbackResolver(systemFontResolver, d2fonts.BundledFallbackLimits{
+		MaxRequestedRunes: rasterMaxTextRunesPerRun,
+		MaxBundledBytes:   fontBundledCopyBytes,
+		MaxResolvedBytes:  fontBundledResolvedBytes,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("inicializando resolver de fontes embutidas: %w", err)
+	}
+	return &d2scenebuild.FontFallbackOptions{
+		Resolver:            fontResolver,
+		MaxAssets:           fontAssetReserve,
+		MaxBytes:            fontAssetByteReserve,
+		MaxRunesPerText:     rasterMaxTextRunesPerRun,
+		MaxTotalRunes:       rasterMaxPathCommands,
+		MaxCoverageChecks:   fontMaxCoverageChecks,
+		MaxFontFacesPerText: rasterMaxFontFacesPerText,
+		MaxShapingRuns:      rasterMaxTextShapingRuns,
+		MaxShapedGlyphs:     rasterMaxPathCommands,
+	}, nil
+}
+
+func encodePNGWithExif(img image.Image) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, fmt.Errorf("codificando PNG: %w", err)
+	}
+	out, err := d2png.AddExifInPlace(buf.Bytes())
+	if err != nil {
+		return buf.Bytes(), nil
+	}
+	return out, nil
+}
+
+func writeFileMode(path string, data []byte) error {
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return fmt.Errorf("escrevendo '%s': %w", path, err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		return fmt.Errorf("ajustando permissões de '%s': %w", path, err)
+	}
+	return nil
+}
+
+func formatD2Error(ctx context.Context, err error, inputPath string, timeoutMS int) error {
+	if errors.Is(err, context.DeadlineExceeded) || ctx.Err() == context.DeadlineExceeded {
+		return fmt.Errorf("d2 excedeu o timeout de %dms", timeoutMS)
+	}
+	msg := strings.TrimSpace(err.Error())
+	if msg != "" {
+		msg = cleanD2ErrorPaths(msg, inputPath)
+		return fmt.Errorf("d2 falhou: %s", msg)
+	}
+	return fmt.Errorf("d2 falhou: %w", err)
 }
 
 func runInProcessLint(absInput, displayPath string, stderr io.Writer) int {
@@ -345,55 +800,11 @@ func isWithinOrEqual(child, dir string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
-func invokeD2(ctx context.Context, d2Bin, inputPath, outPath, layout string, opts options, hasScale bool, scale float64) error {
-	args := make([]string, 0, 14)
-	if layout != "" {
-		args = append(args, "--layout", layout)
-	}
-	if opts.hasTheme {
-		args = append(args, "--theme", strconv.Itoa(opts.theme))
-	}
-	if opts.hasDarkTheme {
-		args = append(args, "--dark-theme", strconv.Itoa(opts.darkTheme))
-	}
-	if opts.hasPad {
-		args = append(args, "--pad", strconv.Itoa(opts.pad))
-	}
-	if opts.sketch {
-		args = append(args, "--sketch")
-	}
-	if hasScale {
-		args = append(args, "--scale", strconv.FormatFloat(scale, 'f', -1, 64))
-	}
-	timeoutSecs := max(1, (opts.timeoutMS+999)/1000)
-	args = append(args, "--timeout", strconv.Itoa(timeoutSecs))
-	args = append(args, inputPath, outPath)
-
-	cmd := exec.CommandContext(ctx, d2Bin, args...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() == context.DeadlineExceeded {
-			return fmt.Errorf("d2 excedeu o timeout de %dms", opts.timeoutMS)
-		}
-		msg := strings.TrimSpace(stderr.String())
-		if msg != "" {
-			msg = cleanD2ErrorPaths(msg, inputPath)
-			return fmt.Errorf("d2 falhou: %s", msg)
-		}
-		return fmt.Errorf("d2 falhou: %w", err)
-	}
-	if err := os.Chmod(outPath, 0o644); err != nil {
-		return fmt.Errorf("ajustando permissões de '%s': %w", outPath, err)
-	}
-	return nil
-}
-
 func cleanD2ErrorPaths(msg, inputPath string) string {
 	base := filepath.Base(inputPath)
 	clean := filepath.Clean(inputPath)
-	// d2 sometimes prints deeply traversed relative paths (e.g. ../../../../../tmp/.../a.d2)
-	// in compiler errors; collapse them to the clean filename.
+	// Collapse absolute or deeply traversed relative input paths in compiler
+	// diagnostics to the clean filename.
 	msg = strings.ReplaceAll(msg, clean, base)
 	for _, token := range strings.Fields(msg) {
 		if strings.HasPrefix(token, "../") && strings.HasSuffix(strings.TrimRight(token, ":"), base) {
@@ -404,48 +815,42 @@ func cleanD2ErrorPaths(msg, inputPath string) string {
 	return msg
 }
 
-func writePreview1x(ctx context.Context, d2Bin, inputPath, previewPath, pngSource, layout string, opts options) error {
-	srcPath := pngSource
-	if srcPath == "" {
-		// No primary PNG was produced; render directly at scale 1 into previewPath
-		// and downscale in-place if wider than previewMaxWidth.
-		if err := invokeD2(ctx, d2Bin, inputPath, previewPath, layout, opts, true, 1); err != nil {
-			return err
+func writePreview1x(
+	ctx context.Context,
+	absInput string,
+	diagram *d2target.Diagram,
+	baseOpts d2svg.RenderOpts,
+	primaryImg *image.NRGBA,
+	primaryPNGBytes []byte,
+	previewPath string,
+	timeoutMS int,
+) error {
+	img := primaryImg
+	if img == nil {
+		var err error
+		img, err = renderPNGFrame(ctx, absInput, diagram, baseOpts, 1.0)
+		if err != nil {
+			return formatD2Error(ctx, err, absInput, timeoutMS)
 		}
-		srcPath = previewPath
 	}
 
-	raw, err := os.ReadFile(srcPath)
-	if err != nil {
-		return err
-	}
-	cfg, err := png.DecodeConfig(bytes.NewReader(raw))
-	if err != nil {
-		return fmt.Errorf("decodificando dimensões PNG de '%s': %w", srcPath, err)
-	}
-	if cfg.Width <= previewMaxWidth {
-		if filepath.Clean(srcPath) != filepath.Clean(previewPath) {
-			if err := os.WriteFile(previewPath, raw, 0o644); err != nil {
-				return err
-			}
+	if img.Bounds().Dx() <= previewMaxWidth {
+		if primaryImg != nil && len(primaryPNGBytes) > 0 {
+			return writeFileMode(previewPath, primaryPNGBytes)
 		}
-		return os.Chmod(previewPath, 0o644)
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			return fmt.Errorf("codificando preview PNG: %w", err)
+		}
+		return writeFileMode(previewPath, buf.Bytes())
 	}
 
-	img, err := png.Decode(bytes.NewReader(raw))
-	if err != nil {
-		return fmt.Errorf("decodificando PNG de '%s': %w", srcPath, err)
-	}
 	scaled := downscaleWidth(img, previewMaxWidth)
-
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, scaled); err != nil {
 		return fmt.Errorf("codificando preview PNG: %w", err)
 	}
-	if err := os.WriteFile(previewPath, buf.Bytes(), 0o644); err != nil {
-		return err
-	}
-	return os.Chmod(previewPath, 0o644)
+	return writeFileMode(previewPath, buf.Bytes())
 }
 
 // downscaleWidth resamples img to targetWidth using box/area averaging so diagram
@@ -691,6 +1096,7 @@ func parseArgs(args []string) (options, error) {
 				return options{}, err
 			}
 			opts.sketch = b
+			opts.hasSketch = true
 		case "--scale":
 			v, err := nextVal()
 			if err != nil {

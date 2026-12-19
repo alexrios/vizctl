@@ -26,7 +26,7 @@ diagrams, Vega-Lite charts, and data tables.
 Commands:
   render-excalidraw  Lint, leak-check, and render Excalidraw JSON v2 scenes offline via embedded godraw (aliases: excalidraw, draw)
   lint-excalidraw    Lint Excalidraw JSON v2 scenes against structural, semiotic, and WCAG rules (E1..E7)
-  render-d2          Lint, leak-check, and render D2 architecture diagrams to SVG/PNG with optional 1x preview (alias: d2)
+  render-d2          Lint, leak-check, and render D2 architecture diagrams offline in pure Go via embedded d2 (tala, elk, dagre) (alias: d2)
   lint-d2            Lint D2 architecture diagrams against C4 and semiotic rules (D1..D9)
   leak-check         Scan diagrams/specs for leaked paths, URLs, emails, secrets, and deny-list terms
   validate-palette   Validate categorical or ordinal hex palettes in OKLab + Machado 2009 CVD + WCAG
@@ -34,8 +34,8 @@ Commands:
   render-chart       Lint, leak-check, and render Vega-Lite v5 specs offline in pure Go via embedded vego (alias: render)
   lint-table         Lint Markdown pipe tables and HTML <table class="viz"> artifacts (T1..T14)
   tokens             Inspect design tokens from profile JSON or embedded neutral default
-  doctor             Check local optional tools, active token/theme profiles, and installed skills
-  version            Show vizctl and embedded godraw/vego versions
+  doctor             Check embedded engines, active token/theme profiles, and installed skills
+  version            Show vizctl and embedded godraw/vego/d2 versions
   help               Show help for vizctl or a specific command
 
 Run "vizctl <command> --help" or "vizctl help <command>" for command flags.
@@ -85,10 +85,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		_, _ = fmt.Fprintf(
 			stdout,
-			"vizctl %s (godraw %s, vego %s)\n",
+			"vizctl %s (godraw %s, vego %s, d2 %s)\n",
 			version,
 			excalidraw.GodrawVersion(),
 			chartrender.VegoVersion(),
+			d2render.D2Version(),
 		)
 		return 0
 	default:

@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,23 +35,26 @@ func TestDispatchHelpAndVersion(t *testing.T) {
 			t.Fatalf("run(%v) = %d, stderr=%s", args, code, errBuf.String())
 		}
 		s := out.String()
-		if !strings.Contains(s, "vizctl "+version) || !strings.Contains(s, "godraw ") || !strings.Contains(s, "vego ") {
+		if !strings.Contains(s, "vizctl "+version) || !strings.Contains(s, "godraw ") || !strings.Contains(s, "vego ") || !strings.Contains(s, "d2 ") {
 			t.Errorf("unexpected version output: %s", s)
 		}
 	}
 
-	// doctor must report vego and must not check Chrome.
+	// doctor must report godraw/vego/d2 and must not check external binaries (Chrome or d2 on PATH).
 	{
 		var out, errBuf bytes.Buffer
 		if code := run([]string{"doctor"}, &out, &errBuf); code != 0 {
 			t.Fatalf("run([doctor]) = %d, stderr=%s", code, errBuf.String())
 		}
 		s := out.String()
-		if !strings.Contains(s, "vego ") {
-			t.Errorf("doctor missing vego version:\n%s", s)
+		if !strings.Contains(s, "godraw ") || !strings.Contains(s, "vego ") || !strings.Contains(s, "d2 ") {
+			t.Errorf("doctor missing embedded engine versions:\n%s", s)
 		}
 		if strings.Contains(strings.ToLower(s), "chrome") {
 			t.Errorf("doctor unexpectedly mentions chrome:\n%s", s)
+		}
+		if strings.Contains(s, "[miss] d2") || strings.Contains(s, "[ok]   d2") {
+			t.Errorf("doctor unexpectedly checks external d2 binary:\n%s", s)
 		}
 	}
 }
@@ -193,14 +195,18 @@ legend: "Legend" {
 			t.Fatalf("lint-d2 failed: code=%d out=%s stderr=%s", code, out.String(), errBuf.String())
 		}
 	}
-	if _, err := exec.LookPath("d2"); err == nil {
+	{
 		outD2SVG := filepath.Join(tmp, "ok-d2.svg")
+		outD2PNG := filepath.Join(tmp, "ok-d2.png")
 		var out, errBuf bytes.Buffer
-		if code := run([]string{"render-d2", d2File, "-o", outD2SVG}, &out, &errBuf); code != 0 {
+		if code := run([]string{"render-d2", d2File, "-o", outD2SVG, "-o", outD2PNG}, &out, &errBuf); code != 0 {
 			t.Fatalf("render-d2 failed: code=%d out=%s stderr=%s", code, out.String(), errBuf.String())
 		}
 		if _, err := os.Stat(outD2SVG); err != nil {
 			t.Errorf("expected %s: %v", outD2SVG, err)
+		}
+		if _, err := os.Stat(outD2PNG); err != nil {
+			t.Errorf("expected %s: %v", outD2PNG, err)
 		}
 	}
 

@@ -29,3 +29,17 @@ zero JavaScript runtime dependencies.
 - Copyright: Alex Rios
 - SPDX license identifier: `MIT`
 - Embedded fallback fonts: Go Font Family (`golang.org/x/image/font/gofont`, `BSD-3-Clause`)
+
+## d2 (`v0.9.0`)
+
+`internal/d2render` embeds `github.com/d2lang/d2` directly as an in-process
+pure-Go (`CGO_ENABLED=0`) library (including its native TALA, ELK via `elk-go`,
+and Dagre via `dagro` layout engines, SVG renderer, and `d2raster` PNG
+rasterizer) to compile, lay out, and render `.d2` diagrams locally without an
+external `d2` CLI binary, headless browser, or JavaScript runtime.
+
+- Upstream project: https://github.com/d2lang/d2
+- Version: `v0.9.0`
+- Copyright: Terrastruct Inc.
+- SPDX license identifier: `MPL-2.0`
+- Upstream license notice: https://github.com/d2lang/d2/blob/v0.9.0/LICENSE.txt

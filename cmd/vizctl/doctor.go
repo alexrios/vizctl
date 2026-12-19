@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"github.com/alexrios/vizctl/internal/chartrender"
+	"github.com/alexrios/vizctl/internal/d2render"
 	"github.com/alexrios/vizctl/internal/excalidraw"
 	"github.com/alexrios/vizctl/internal/tokens"
 )
@@ -16,17 +16,15 @@ import (
 func runDoctor(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		if args[0] == "-h" || args[0] == "--help" {
-			_, _ = io.WriteString(stdout, "Usage: vizctl doctor\n\nCheck local optional tools (d2 with bundled TALA), active token/theme profiles, and installed skill symlinks.\n")
+			_, _ = io.WriteString(stdout, "Usage: vizctl doctor\n\nCheck embedded rendering engines, active token/theme profiles, and installed skill symlinks.\n")
 			return 0
 		}
 		_, _ = fmt.Fprintln(stderr, "vizctl doctor: takes no arguments")
 		return 2
 	}
 
-	_, _ = fmt.Fprintf(stdout, "vizctl %s (godraw %s, vego %s)\n\n",
-		version, excalidraw.GodrawVersion(), chartrender.VegoVersion())
-
-	checkBin(stdout, "d2", "required only for vizctl render-d2 (bundles TALA layout)")
+	_, _ = fmt.Fprintf(stdout, "vizctl %s (godraw %s, vego %s, d2 %s)\n\n",
+		version, excalidraw.GodrawVersion(), chartrender.VegoVersion(), d2render.D2Version())
 
 	if p := tokens.ActiveProfilePath(); p != "" {
 		_, _ = fmt.Fprintf(stdout, "[ok]   tokens profile: %s\n", p)
@@ -38,14 +36,6 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 	checkConfigFile(stdout, "theme-dark.json", "VIZCTL_THEME_DARK_FILE")
 	checkSkills(stdout)
 	return 0
-}
-
-func checkBin(w io.Writer, name, note string) {
-	if p, err := exec.LookPath(name); err == nil {
-		_, _ = fmt.Fprintf(w, "[ok]   %-14s %s\n", name, p)
-		return
-	}
-	_, _ = fmt.Fprintf(w, "[miss] %-14s not found (%s)\n", name, note)
 }
 
 func checkConfigFile(w io.Writer, name, envName string) {

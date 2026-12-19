@@ -5,7 +5,7 @@ description: Desenha diagramas editáveis em Excalidraw nativo (JSON v2) em port
 
 # Desenho com Excalidraw (PT-BR)
 
-Desenhe uma cena editável em Excalidraw com títulos, rótulos e legendas em português do Brasil corretamente acentuado, mantendo termos técnicos consolidados em inglês sem tradução forçada (ex.: API Gateway, Kafka, Redis, gRPC, webhook, outbox, cache miss, payload, schema, wireframe). Antes de desenhar, leia `viz-arch` (`~/.agents/skills/viz-arch/SKILL.md` ou `~/.gemini/config/skills/viz-arch/SKILL.md`) e `references/notacao.md` / `references/regras.md` para critérios de significado e legibilidade.
+Desenhe uma cena editável em Excalidraw com títulos, rótulos e legendas em português do Brasil corretamente acentuado, mantendo termos técnicos consolidados em inglês sem tradução forçada (ex.: API Gateway, Kafka, Redis, gRPC, webhook, outbox, cache miss, payload, schema, wireframe). Antes de desenhar, leia `viz-arch` (`~/.agents/skills/viz-arch/SKILL.md` ou `~/.gemini/config/skills/viz-arch/SKILL.md`) e `viz-arch/references/notacao.md` / `viz-arch/references/regras.md` para critérios de significado e legibilidade.
 
 Cada diagrama responde a uma única pergunta: escreva essa pergunta ou a afirmação que a responde como título (nunca um rótulo vago de tópico). Ao receber um brief (afirmação/tese, leitor + destino, a pergunta central, fatos concretos/caminhos no código, delta `+`/`~`/`-`, diretório de saída), agrupe todas as dúvidas essenciais em uma única mensagem antes de desenhar, sem adivinhar. Se fatos inspecionados no código contradisserem o brief, desenhe o que é verdadeiro e aponte a divergência para corrigir a prosa.
 
@@ -59,21 +59,22 @@ Cada diagrama responde a uma única pergunta: escreva essa pergunta ou a afirma�
 Renderize offline em **um único comando** com `vizctl render-excalidraw` (aliases: `excalidraw`, `draw`), que embute `github.com/alexrios/godraw` diretamente como biblioteca Go em processo (21 fontes principais embutidas, sem Node/Chromium, sem depender de binário externo `godraw` e sem encadear comandos):
 
 ```bash
-# Comando único para MRs/PRs/docs: lint E1..E7 + leak-check + SVG + prévia PNG 1x (<= 700 px) para revisão VLM
+# Comando único para MRs/PRs/docs: lint E1..E7 + leak-check + SVG + prévia PNG 1x (<= 700 px) para revisão por modelo de visão-linguagem (VLM)
 vizctl render-excalidraw diagram.excalidraw -o diagram.svg --preview-1x diagram-1x.png
 
 # Comando único completo (SVG + PNG 2x para Google Docs/Slides/Slack + prévia PNG 1x)
 vizctl render-excalidraw diagram.excalidraw -o diagram.svg -o diagram.png --scale 2 --preview-1x diagram-1x.png
 
 # Lint estrutural e semiótico isolado sem renderizar (opcionalmente promovendo avisos E2..E7 para exit 1 com --strict)
-vizctl lint-excalidraw diagram.excalidraw [--strict]
+vizctl lint-excalidraw diagram.excalidraw [--strict] [--format text|json]
 ```
 
 `vizctl render-excalidraw` analisa a cena uma única vez em memória e executa por padrão o **lint estrutural e semiótico (`E1`..`E7`)** (`E1` falha em cena vazia, `width`/`height` negativos ou `id` duplicado; `E2` avisa fundo ausente/transparente sem `--transparent`; `E3` avisa seta sem `startBinding`/`endBinding` válidos; `E4` avisa contraste WCAG `< 4.5:1` em texto normal ou `< 3.0:1` em bordas `#RRGGBB`; `E5` avisa violação da tripla redundância de delta — forma colorida sem glifo de prefixo `+`/`~`/`-`/`✓`/`✗`/`?`, `strokeStyle` incompatível ou ausência de legenda; `E6` avisa placeholders para leitor frio como `foo`/`bar`/`TODO`/`N items` ou códigos curtos inventados sem glossário como `K01`/`S1`/`RL`; `E7` avisa transbordamento estimado de largura ou altura do texto dentro da forma contêiner) mais o **`leak-check` em processo** sobre o `.excalidraw` e todos os `.svg` gerados.
 
-Flags verificadas de `vizctl render-excalidraw <scene.excalidraw|->`: `-o`/`--out <arquivo|-|dir/>` (repetível; infere `.svg` ou `.png` pela extensão), `--preview-1x <arquivo.png>` ou `--preview` (gera `<stem>-1x.png` com `scale=1` e `max-width=700`), `--format <png|svg>`, `--scale <float>`, `--max-width <px>`, `--max-height <px>`, `--padding <px>`, `--theme <light|dark>`, `--transparent`, `--frame-id <id>`, `--all-frames` (com `-o <dir/>`), `--fonts-url <url|dir|none>`, `--timeout <ms>`, `--strict` (promove avisos `E2`..`E7` para `exit 1`), `--no-lint`, `--no-leak-check`, `--deny-list <FILE>` (mantenha fora do diretório escaneado) e `--allow-host <HOST>` (repetível). Se `vizctl` faltar no `PATH`, instale com `go install github.com/alexrios/vizctl/cmd/vizctl@latest` ou `mise run install` em `~/dev/vizctl`.
+Flags verificadas de `vizctl render-excalidraw <scene.excalidraw|->`: `-o`/`--out <arquivo|-|dir/>` (repetível; infere `.svg` ou `.png` pela extensão), `--preview-1x <arquivo.png>` ou `--preview` (gera `<stem>-1x.png` com `scale=1` e `max-width=700`), `--format <png|svg>`, `--scale <float>`, `--max-width <px>`, `--max-height <px>`, `--padding <px>`, `--theme <light|dark>`, `--transparent`, `--frame-id <id>`, `--all-frames` (com `-o <dir/>`), `--fonts-url <url|dir|none>`, `--timeout <ms>`, `--strict` (promove avisos `E2`..`E7` para `exit 1`), `--no-lint`, `--no-leak-check`, `--deny-list <FILE>` (mantenha fora do diretório escaneado) e `--allow-host <HOST>` (repetível). Se `vizctl` faltar no `PATH`, instale com `go install github.com/alexrios/vizctl/cmd/vizctl@latest` ou `mise run install` no diretório do clone do `vizctl`.
 
 ### Fluxo de entrega e verificação
+
 1. Salve `.excalidraw` no destino pedido (mantenha fora do repositório, em artefatos da sessão ou anexo do MR/PR, salvo pedido explícito para documentação durável versionada).
 2. **Rode `vizctl render-excalidraw` em uma única invocação** gerando a(s) saída(s) do destino (`-o diagram.svg` e/ou `-o diagram.png --scale 2` para Google Docs, Slides ou Slack) junto com `--preview-1x diagram-1x.png` (ou `--preview`), passando `--deny-list FILE` (fora do diretório-alvo) ou `--allow-host HOST` quando aplicável — `E1`..`E7` e `leak-check` já rodam em processo automaticamente.
 3. **Inspecione `diagram-1x.png` na largura real `1x` do leitor** (`<= 700 px`) via `read_file` — nunca confie apenas em prévias Retina `--scale 2` (`1400 px`), que mascaram fontes pequenas demais. Confira leitura fria dos rótulos, consistência de sinais/bordas, vínculos das setas, cortes e sobreposições; se ajustar o JSON, reexecute o comando único `vizctl render-excalidraw` e reinspecione o PNG `1x`.

@@ -1,13 +1,13 @@
 # Tabela HTML para artifacts
 
 Use HTML só quando o destino for um artifact (página publicada). Vault, GitLab e Google Docs
-recebem markdown; doc exporter aplica o DSM no post-pass. O snippet abaixo passa em
-`vizctl lint-table` (T2 a T12) e reproduz o mesmo visual que doc exporter dá às tabelas no Docs:
-header com fundo `#F1F5F9`, borda `#E5E7EB` de 1pt, fonte sans 11pt, padding 6pt por 8pt.
+recebem markdown; o exportador aplica o perfil ativo no post-pass. O snippet abaixo passa em
+`vizctl lint-table` (T2 a T14; T1 se aplica só a Markdown) e reproduz o mesmo visual que o exportador aplica às tabelas no Docs:
+header com fundo `#F1F5F9`, borda `#E5E7EB` de 1pt, fonte sans do sistema 11pt (`default_tokens.json`), padding 6pt por 8pt.
 
 ## Diferença consciente em relação ao Google Docs
 
-doc exporter desenha a grade completa (as quatro bordas de cada célula) porque a API do Docs
+O exportador desenha a grade completa (as quatro bordas de cada célula) porque a API do Docs
 só oferece borda por célula e a grade uniforme é o que o Docs renderiza sem artefatos.
 No HTML temos controle total, então seguimos o cânone: só regras horizontais, e apenas
 três delas, abaixo do header, acima do total e no fim [Schwabish G2; Tufte Envisioning cap. 3].
@@ -43,7 +43,7 @@ Cores, fonte, tamanho e padding são idênticos.
   .viz-table-wrap { overflow-x: auto; }
   table.viz {
     border-collapse: collapse;
-    font-family: Outfit, "Helvetica Neue", Arial, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
     font-size: 11pt;
     color: var(--tbl-fg);
     background: var(--tbl-bg);
@@ -87,11 +87,11 @@ Cores, fonte, tamanho e padding são idênticos.
   </thead>
   <tbody>
     <tr><td>svc-orders</td><td class="num">1.240,5</td><td class="num">385,0</td><td class="num">5.300,0</td></tr>
-    <tr><td>svc-billing</td><td class="num">312,0</td><td class="num">610,2</td><td class="num estado-erro">6.010,4</td></tr>
+    <tr><td>svc-billing</td><td class="num">312,0</td><td class="num">610,2</td><td class="num estado-erro"><strong>6.010,4</strong> (SLO &gt; 5.000 ms)</td></tr>
     <tr><td>api (monólito)</td><td class="num">98,7</td><td class="num">120,0</td><td class="num">890,0</td></tr>
   </tbody>
   <tfoot>
-    <tr><td>Total</td><td class="num">1.651,2</td><td class="num">371,7</td><td class="num">4.066,8</td></tr>
+    <tr><td>Total</td><td class="num">1.651,2</td><td class="num">n/a</td><td class="num">n/a</td></tr>
   </tfoot>
 </table>
 </div>
@@ -107,7 +107,9 @@ Cores, fonte, tamanho e padding são idênticos.
 | T12 estrutura | `<thead>` sempre; `<tfoot>` quando há linha Total |
 | T2 unidade no header | `(mil/dia)`, `(ms)` |
 | T5 vazio explícito | escreva `n/d`, nunca uma célula `td` sem conteúdo |
-| Destaque | só `.estado-ok`, `.estado-alerta`, `.estado-erro` (cores de estado do perfil), nunca fundo colorido em série |
+| T13 percentil não agregável | `n/a` em `p50 (ms)` e `p95 (ms)` na linha Total |
+| T14 soma aditiva | `1.240,5 + 312,0 + 98,7 = 1.651,2` em `Requisições (mil/dia)` |
+| Destaque | só `.estado-ok`, `.estado-alerta`, `.estado-erro` (cores de estado do perfil) com redundância não cromática (`<strong>` + limiar explícito), nunca fundo colorido em série |
 
 ## Tema escuro
 
@@ -117,8 +119,8 @@ O padrão de três blocos (`:root`, `@media` guardado por `:not([data-theme="lig
 
 ## Fontes
 
-Outfit não é fonte de sistema. Em artifact, carregue via
-`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600&display=swap">`
-e mantenha o fallback do snippet. Sem a fonte, `tabular-nums` continua funcionando na
-maioria das fontes de sistema, mas a largura dos algarismos muda; confira o alinhamento
-no render.
+O snippet usa a mesma pilha sans de sistema de `internal/tokens/default_tokens.json`
+(`-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif`), sem exigir
+fonte externa. Caso um perfil customizado opte por uma webfont em artifact HTML, o `<link>`
+de CDN exige rede (diferente da renderização offline do `vizctl`); confira o alinhamento de
+`tabular-nums` no render final.

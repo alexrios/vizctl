@@ -5,7 +5,7 @@ description: Design, review, and explain software architecture and spatial micro
 
 # Architecture diagrams
 
-This skill owns architectural meaning, spatial explanation, and visual verification. Follow project conventions and the global diagram preference across Mermaid, D2, SVG, or canvas tools without introducing any organization-specific palette, font, repository path, or publishing workflow.
+This skill owns architectural meaning, spatial explanation, and visual verification. Follow project conventions and the user's or project's format preference across Mermaid, D2, SVG, or canvas tools without introducing any organization-specific palette, font, repository path, or publishing workflow.
 
 ## When not to draw (entropy and routing gate)
 
@@ -23,7 +23,7 @@ A diagram earns its space only when spatial indexing, topology, or geometric ali
    - *Spatial micro-views* (when geometric alignment carries the inference): invariant *Before/After* comparison (identical layout coordinates drawn twice so only the delta moves), structured string/URI/payload anatomy, record or schema mutation card, or UI wireframe delta. See [Notation](references/notacao.md).
 3. **Establish facts and apply adversarial falsification.** Ground elements and relationships in code or runtime evidence, distinguishing observed structure, proposed design, and unknowns (`?`). Use concrete domain example values (`3 holds on 1 drill`) instead of placeholders (`N items`, `foo`). If inspected code contradicts the brief or draft text, draw verified reality, report the mismatch, and **fix the prose, not the diagram**.
 4. **Apply orthogonal, accessible notation.** Keep architectural shape/class (what an element *is*) separate from diachronic change (`+` added, `~` modified, `-` removed with struck label) and outcome/epistemic valence (`✓` verified/chosen, `✗` fault/rejected, `?` unknown/proposed), encoding overlays on neutral baseline elements via triple redundancy (prefix glyph + border style + WCAG/CVD-safe fill and stroke). Gloss terse or opaque code symbols on first use (`Directories (case "D")`), forbid invented short-codes (`K01`, `S1`) and unexplained acronyms, anchor every arrow to bounded elements, label relationships with purpose and protocol, and include a sign-indexed legend that explicitly names baseline elements without color-only labels (never `"blue = added"` or `"plain gray"`). In D2 legends, render real edges between compact/invisible anchors for `sync`/`async`/redrive flows and `shape: person` for human actors (never rounded rectangles), keep legend text readable at `1x`, and leave generous padding inside dashed boundaries so edge labels never cross boundary borders. See [Notation](references/notacao.md).
-5. **Select the format and enforce the 2-render stop rule.** Use the project's existing format or global preference (`d2-diagrams` for D2 syntax and TALA rendering; the existing host for Mermaid; `pele` only for requested application integration; hand-authored SVG, fixed-coordinate canvas, or a small generator script when exact alignment is the message). If an automatic layout engine cannot place or align what the question requires within **two renders**, do not fight the engine for a third render—edit the generated SVG or canvas coordinates directly.
+5. **Select the format and enforce the 2-render stop rule.** Use the project's or user's existing format preference (`d2-diagrams` for D2 syntax and TALA rendering; the existing host for Mermaid; `pele` only for requested application integration; hand-authored SVG, fixed-coordinate canvas, or a small generator script when exact alignment is the message). If an automatic layout engine cannot place or align what the question requires within **two renders**, do not fight the engine for a third render—edit the generated SVG or canvas coordinates directly.
 6. **Verify at true `1x` reader width and pin theme safety.** Judge the rendered bitmap, not the source text, and re-inspect after every layout fix:
    - *True `1x` inspection*: design near target display width (for example, `640–700 px` for PR/MR and document columns) so labels render at `>= 12–13 px` without downsampling, and inspect the rasterized PNG via `read_file` at **true `1x` reader width**. Do not review at `2x` Retina width (`1400 px`), which masks illegible `< 11 px` downsampled text during multimodal inspection.
    - *Dark-mode and contrast safety*: when viewer light/dark themes vary, paint an explicit opaque canvas background and pin text and stroke colors meeting WCAG contrast (`>= 4.5:1` normal text, `>= 3.0:1` borders and arrows) and colorblind distinguishability across protanopia, deuteranopia, and tritanopia.
@@ -44,7 +44,7 @@ Because the author holding full implementation detail struggles to prune, caller
 5. **Change delta**: explicit `+` added, `~` modified, and `-` removed items against the unchanged baseline.
 6. **Output directory**: where to write the editable source, vector output, and `1x` verification bitmap.
 
-If essential facts are missing, the subagent asks all clarifying questions in **one single batch** before drawing, and returns any falsified brief claims alongside the paragraph of redundant topological narration the caller can cut.
+If essential facts are missing, the subagent asks all clarifying questions in **one batch** before drawing, and returns any falsified brief claims alongside the paragraph of redundant topological narration the caller can cut.
 
 ## Pre-publish checks
 
@@ -52,14 +52,14 @@ Single-command Excalidraw scene lint, leak-check, and offline rendering (embeds 
 
 ```bash
 vizctl render-excalidraw diagram.excalidraw -o diagram.svg --preview-1x diagram-1x.png
-vizctl lint-excalidraw diagram.excalidraw [--strict]
+vizctl lint-excalidraw diagram.excalidraw [--strict] [--format text|json]
 ```
 
-Single-command D2 architecture lint, offline pure-Go `d2` render (embedded in-process with `tala` layout by default, plus `elk` and `dagre`), `leak-check`, and `<= 700 px` `1x` verification PNG (use `vizctl lint-d2` for lint-only validation of the heuristic D2 subset without requiring any template import or palette):
+Single-command D2 architecture lint, offline pure-Go `d2` render (embedded in-process with `tala` layout by default, plus `elk` and `dagre`), `leak-check`, and `<= 700 px` `1x` verification PNG (use `vizctl lint-d2` for lint-only validation of the heuristic D2 subset `D1, D2, D4..D7, D9` without requiring any template import or palette):
 
 ```bash
 vizctl render-d2 diagram.d2 -o diagram.svg --preview-1x diagram-1x.png
-vizctl lint-d2 diagram.d2
+vizctl lint-d2 diagram.d2 [--format text|json]
 ```
 
 Pre-publish leak scanner for generated sources and diagrams (`.svg`, `.d2`, `.excalidraw`, etc.) to catch local machine paths, email addresses, credentials/tokens, disallowed URL hosts, and optional deny-list terms (keep any `--deny-list` file outside the scanned target directory):

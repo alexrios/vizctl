@@ -23,4 +23,4 @@ Reference works grounding viewpoint selection, graphic semiotics, cognitive load
 
 Implementation reference (not an architectural rule):
 
-- Terrastruct, D2 documentation (d2lang.com, v0.7): `classes`, `vars.d2-config`, `...@file` imports, and `person`, `cylinder`, `queue`, `sequence_diagram` shapes. Syntax and rendering belong to `d2-diagrams`.
+- Terrastruct, D2 documentation (d2lang.com, v0.9.0): `classes`, `vars.d2-config`, `...@file` imports, and `person`, `cylinder`, `queue`, `sequence_diagram` shapes. Syntax and rendering belong to `d2-diagrams`.

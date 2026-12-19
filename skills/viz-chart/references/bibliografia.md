@@ -18,6 +18,7 @@ citações curtas em `regras.md` e `forma.md` apontam para cá.
 | [OKLab] | Björn Ottosson, "A perceptual color space for image processing", 2020 | Espaço de cor do validador: L, croma e dE |
 | [WCAG 2.1] | W3C, *Web Content Accessibility Guidelines 2.1*, critério 1.4.11 | Contraste mínimo 3:1 de componentes gráficos contra a superfície |
 
-Método do validador e heurística de forma reimplementados a partir da skill
-`dataviz` do runtime (fixed hue order, seis checagens, série cap para pares
-todos), com os limiares dela e as superfícies e tokens do perfil ativo.
+Método de validação e heurística de escolha de forma implementados em
+`vizctl validate-palette` (ordem fixa de matizes, seis verificações de
+paleta e modo `--pairs all` para pares não adjacentes), com os limiares
+documentados em `paleta.md` e os tokens do perfil ativo.

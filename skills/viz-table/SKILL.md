@@ -54,11 +54,11 @@ skill que chamou esta).
    ```bash
    vizctl lint-table tabela.md
    vizctl lint-table tabela.html
-   vizctl lint-table tabela.md --max-cols 9 --locale en
+   vizctl lint-table tabela.md --max-cols 9 --locale en --format json
    ```
 
    O lint detecta markdown ou HTML pelo conteúdo, imprime `OK Tx` ou `FALHA Tx: motivo
-   [fonte]` e sai com 1 em qualquer falha. Corrija a tabela, nunca o lint. Só relaxe
+   [fonte]` (ou JSON com `--format json`) e sai com 1 em qualquer falha. Corrija a tabela, nunca o lint. Só relaxe
    `--max-cols` quando o leitor pediu a tabela larga e sabe o custo.
 
 ## Checklist antes de entregar
@@ -80,8 +80,7 @@ Regras que o lint não vê (as demais estão em `references/regras.md` com `lint
   ou seta em célula; sparkline ou mini barra só quando a pergunta é tendência ou ranking
   dentro da tabela [Schwabish G10; Few cap. 9].
 - Sem em-dash nem en-dash em lugar nenhum: faixas com "a", dado não coletado com `n/d` e
-  não aplicável com `n/a`. Convenção
-  do Alex; Butterick recomenda en-dash em faixas e esta skill diverge dele de propósito.
+  não aplicável com `n/a`. Convenção deste projeto; Butterick recomenda en-dash em faixas e esta skill diverge dele de propósito.
 - O texto ao redor diz o que ver na tabela; a tabela prova [Few cap. 16].
 
 ## Exemplo mínimo (markdown, passa no lint)
@@ -119,9 +118,10 @@ as regras de número não se aplicam, mas o resto vale:
 
 ## Tokens
 
-`vizctl tokens --scope table` lê `~/.config/vizctl/tokens.json` (ou `$VIZCTL_TOKENS_FILE` /
-`--profile`) com fallback para o perfil neutro embutido em
-`internal/tokens/default_tokens.json`. Valores escuros seguem `table_dark` do perfil ativo.
+`vizctl tokens --scope table` lê `$XDG_CONFIG_HOME/vizctl/tokens.json` ou
+`~/.config/vizctl/tokens.json` (ou `$VIZCTL_TOKENS_FILE` / `--profile`) com fallback
+para o perfil neutro embutido no `vizctl` (`internal/tokens/default_tokens.json`).
+Valores escuros seguem `table_dark` do perfil ativo.
 
 ## Referências
 

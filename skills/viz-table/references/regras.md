@@ -23,8 +23,8 @@ Schwabish segue as dez guidelines de "Ten Guidelines for Better Tables" (2020). 
 |---|---|---|---|
 | B1 | Até 7 colunas. Acima disso, divida a tabela ou mova colunas para uma segunda tabela. Heurística. | Few cap. 9 | lint: T3 |
 | B2 | Unidade e escala no header (`(ms)`, `(R$ mil)`, `(%)`), nunca repetida em cada célula. Contagens levam `(un)` ou `(n)`. | Schwabish G7 | lint: T2 |
-| B3 | Header alinhado como o conteúdo da coluna: à direita sobre números, à esquerda sobre texto. | Schwabish G3, G4; Bringhurst 3.2 | lint: T1 (md), T11 (HTML) |
-| B4 | Header visualmente separado do corpo: fundo `#F5F5FF` e regra abaixo, ou negrito, nunca os dois mais caixa alta. | Schwabish G1 | lint: T12 (HTML); manual (md) |
+| B3 | Header alinhado como o conteúdo da coluna: à direita sobre números, à esquerda sobre texto. | Schwabish G3, G4; Bringhurst 3.2 | lint: T1 (md), T11 (HTML, só `td`; `th` manual) |
+| B4 | Header visualmente separado do corpo: fundo `#F1F5F9` e regra abaixo, ou negrito, nunca os dois mais caixa alta. | Schwabish G1 | lint: T12 (HTML); manual (md) |
 | B5 | Primeira coluna é o identificador da linha, em texto, à esquerda. | Few cap. 9 | manual |
 
 ## C. Números
@@ -47,8 +47,8 @@ Schwabish segue as dez guidelines de "Ten Guidelines for Better Tables" (2020). 
 | D3 | Linha Total, quando existir, é a última, em negrito. | Few cap. 9 | lint: T6 |
 | D3a | Nunca agregue colunas de percentil (`p50`, `p90`, `p95`, `p99`) por soma ou média ponderada na linha Total; use `n/a` ou o percentil global medido. | Few cap. 9 | lint: T13 |
 | D3b | Somas de colunas aditivas na linha Total devem bater com a soma das linhas precedentes (dentro da tolerância de arredondamento). | Few cap. 9 | lint: T14 |
-| D4 | Sem em-dash nem en-dash em célula. Para faixas use "a" (`10 a 20`); para dado não coletado use `n/d`; para não aplicável use `n/a`. Convenção do Alex para texto assinado. Butterick recomenda en-dash em faixas; esta skill diverge dele de propósito. | convenção Alex | lint: T7 |
-| D5 | Padding 6pt vertical, 8pt horizontal; 11pt (conforme perfil ativo em `vizctl tokens --scope table`). | perfil de tokens | manual |
+| D4 | Sem em-dash nem en-dash em célula. Para faixas use "a" (`10 a 20`); para dado não coletado use `n/d`; para não aplicável use `n/a`. Convenção deste projeto para texto assinado. Butterick recomenda en-dash em faixas; esta skill diverge dele de propósito. | convenção do projeto | lint: T7 |
+| D5 | Tamanho 11pt conforme perfil ativo (`vizctl tokens --scope table`, `size_table_pt`); padding 6pt vertical, 8pt horizontal no snippet HTML (`references/html-css.md`). | perfil de tokens / snippet | manual |
 
 ## E. Destaque e camadas
 

@@ -4,9 +4,8 @@ Cada regra cita a fonte e diz se o `vizctl lint-chart` confere (`lint: Lx`)
 ou se é julgamento (`manual`). Falha de lint bloqueia o render; regra manual
 entra na leitura do PNG antes de entregar.
 
-Capítulos conferidos contra os sumários das edições listadas em
-`bibliografia.md`. Limiares numéricos marcados como `heurística` são escolha
-desta skill, não número dos autores.
+Limiares numéricos marcados como `heurística` são escolha desta skill, não
+número dos autores.
 
 ## Integridade
 
@@ -27,10 +26,10 @@ desta skill, não número dos autores.
 ## Data-ink
 
 - R7. Sem grade vertical; grade horizontal só se o leitor precisa ler valores,
-  em `#E0E4F0` tracejado. Evite grade horizontal redundante atrás de barras
+  em `#E5E7EB` tracejado (`default_theme.json`). Evite grade horizontal redundante atrás de barras
   horizontais com rótulos diretos. O tema já faz isso; não reative `axisX.grid`.
   [Tufte VDQI cap. 4; Few cap. 11; Wilke cap. 23] manual
-- R8. Sem moldura nem borda em volta do gráfico (`view.stroke` nulo no tema).
+- R8. Sem moldura nem borda em volta do gráfico (`view.stroke: "transparent"` no tema).
   [Tufte VDQI cap. 4; Wilke cap. 23] manual
 - R9. Sem rótulo de valor em toda marca; rótulo direto só no ponto que sustenta
   o título. [Knaflic cap. 3 e 4; Wilke cap. 20] manual
@@ -38,7 +37,7 @@ desta skill, não número dos autores.
   rótulo direto no fim da linha ou dentro da fatia (nunca dependa só de cor +
   legenda externa em séries múltiplas ou `arc`). [Wilke cap. 20; Knaflic cap. 3]
   lint: L7, L12 (aviso)
-- R11. Ticks e rótulos de eixo em `#4A5169`; nada de eixo mais escuro que o
+- R11. Rótulos de eixo em `#4B5563` e ticks em `#CBD5E1` (`default_theme.json`); nada de eixo mais escuro que o
   dado. [Tufte VDQI cap. 4; Few cap. 11] manual
 
 ## Codificação
@@ -53,7 +52,7 @@ desta skill, não número dos autores.
   arco-íris. [Wilke cap. 4 e 19; Munzner cap. 10] lint: L8
 - R15. Divergente só com zero ou meta significativa, neutro sem matiz no
   centro. [Wilke cap. 4; Munzner cap. 10] manual
-- R16. Cores de estado (`#197B42`, `#754E13`, `#B6363A`) só para significado de
+- R16. Cores de estado (`#166534`, `#854D0E`, `#991B1B`) só para significado de
   estado, com rótulo; nunca como série. [Wilke cap. 19; convenção perfil de tokens]
   manual
 - R17. Pizza ou donut só com até 3 fatias e diferença visível; senão barras.
@@ -70,15 +69,17 @@ desta skill, não número dos autores.
   do campo nem "X por Y". Em *scatter*, títulos que afirmam tendência ou
   correlação pedem linha de regressão e outliers rotulados. [Knaflic cap. 1 e 7;
   Wilke cap. 29] lint: L1, L11 (aviso)
-- R21. Unidade no título do eixo quantitativo (`%`, `R$`, `ms`, `mil`) ou
-  `format` aplicado; toda unidade monetária prometida no `subtitle` (ex.: `R$ mi`)
+- R21. Unidade no título do eixo quantitativo usando tokens reconhecidos pelo
+  `speclint` (`ms`, `s`, `min`, `h`, `dia`, `dias`, `meses`, `un`), substrings
+  (`%`, `R$`, `(`, `/`) ou `format` aplicado; para `mil`, escreva entre
+  parênteses `(mil)`. Toda unidade monetária prometida no `subtitle` (ex.: `R$ mi`)
   deve aparecer nos valores ou eixos renderizados. [Few cap. 12; Wilke cap. 22]
   lint: L5, L10 (aviso)
 - R22. Números em pt-BR: vírgula decimal, ponto de milhar, `R$` antes do valor,
   meses abreviados em minúsculas. O render injeta o locale. [Few cap. 9;
   convenção do projeto] manual
 - R23. Rótulos horizontais; eixo x com rótulos longos vira gráfico horizontal.
-  `labelAngle` 0 é o padrão do tema. [Few cap. 12; Wilke cap. 24] manual
+  Mantenha `labelAngle: 0` explícito quando necessário (`default_theme.json` não define `labelAngle`). [Few cap. 12; Wilke cap. 24] manual
 
 ## Composição e gramática
 
@@ -92,12 +93,14 @@ desta skill, não número dos autores.
 
 ## Divergências deliberadas do cânone
 
-- O tema usa ponta arredondada de 2 px nas barras e pontos sobre as linhas.
-  Tufte trataria como tinta não-dado [VDQI cap. 4]; Wilke tolera marcas que
-  ajudam a ler pontos discretos [cap. 13]. Escolha estética do perfil de tokens, não
-  regra dos autores.
-- Sem em-dash nem en-dash em título, subtítulo ou rótulo. Convenção do Alex
-  para todo texto assinado, não regra tipográfica dos autores.
+- O tema embutido (`default_theme.json`) usa ponta arredondada de 3 px nas barras
+  (`"cornerRadiusEnd": 3`). Pontos sobre linhas não vêm ligados por padrão
+  (`line` define apenas `color` e `strokeWidth: 2.2`; ative `"point": true` na
+  spec quando precisar). Tufte trataria como tinta não-dado [VDQI cap. 4]; Wilke
+  tolera marcas que ajudam a ler pontos discretos [cap. 13]. Escolha estética do
+  perfil de tokens, não regra dos autores.
+- Sem em-dash nem en-dash em título, subtítulo ou rótulo. Convenção deste
+  projeto para todo texto assinado, não regra tipográfica dos autores.
 
 ## Mapa lint para regra
 

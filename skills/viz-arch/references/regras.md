@@ -26,6 +26,7 @@ These checks guide judgment across diagram formats. The optional D2 linter autom
   ```bash
   vizctl leak-check [PATHS...] [--deny-list FILE] [--allow-host HOST ...]
   ```
+
   Keep any `--deny-list` file **outside** the scanned target directory (the scanner exits `2` if the deny-list lies inside a scanned path so confidential watchlists never ship).
 - **Reproducible delivery and ADR linkage**: Deliver editable source, imports, or generator scripts alongside rendered outputs according to destination conventions. Link consequential architectural decisions to their ADR or decision record when one exists; routine diagrams do not require a new ADR.
 
@@ -34,7 +35,7 @@ These checks guide judgment across diagram formats. The optional D2 linter autom
 | Do | Do not | Why |
 |---|---|---|
 | Reserve diagrams for topology, concurrency, protocol order, or 2D spatial alignment; route matrices to `viz-table` and metrics to `viz-chart`. | Draw 3 unbranched steps as boxes or sketch uncalibrated metric charts by hand. | Prose reads faster for linear steps, tables align multi-attribute choices cleanly, and hand-drawn charts distort quantitative scale. |
-| Keep C4/EIP shapes (`person`, `database`, `queue`, `boundary`) and layer `+` / `~` / `-` via prefix sign + border pattern + tint. | Flatten queues, databases, and actors into plain rectangles or mark changes with fill color alone. | Shape encodes architectural ontology while triple-encoded delta survives grayscale printing and color-vision deficiency. |
+| Keep C4 / Enterprise Integration Patterns (EIP) shapes (`person`, `database`, `queue`, `boundary`) and layer `+` / `~` / `-` via prefix sign + border pattern + tint. | Flatten queues, databases, and actors into plain rectangles or mark changes with fill color alone. | Shape encodes architectural ontology while triple-encoded delta survives grayscale printing and color-vision deficiency. |
 | Restrict `~` + dashed border (`7 4`) strictly to *modified* elements, and strike through `-` removed labels. | Reuse dashed borders for "cached/optional/unchanged" or delete retired elements silently. | Overloading dashed strokes creates sign ambiguity; silent deletion hides what the change removes. |
 | Separate `+` (added) from `✓` (verified/good), `✗` (dotted/thick fault), and `?` (unknown/proposed). | Share identical fill and solid border between `+` added and `✓` existing-good in the same view. | Glyph shape is associative, not pre-attentively selective (Bertin); shared fill merges new structure with existing invariants. |
 | Index legend entries by swatch + sign/stroke + domain phrase, including an explicit structural label for baseline (`solid outline, no prefix: unchanged baseline`). In D2, render real edges between compact/invisible anchors for `sync`/`async`/redrive and `shape: person` for actors, readable at `1x`. | Write `"blue = added"`, `"plain gray"`, list unused signs, or represent edges/`person` actors as rounded rectangles in D2 legends. | Color-only keys fail CVD readers, zero-sign `"plain gray"` falls back to color naming, and rectangular edge/actor swatches mimic external nodes. |

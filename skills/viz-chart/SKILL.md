@@ -47,13 +47,18 @@ tempo.
 
 Salve como `nome.vl.json` ao lado dos dados. Regras da escrita:
 
-- Sem cor inline em `mark` nem `scale.range`: `~/.config/vizctl/theme.json` traz
-  a paleta. Exceções semânticas: ESTADO e ENFASE, com `scale.domain` e
-  `scale.range` explícitos e comentário no título do porquê.
+- Sem cor inline em `mark` nem `scale.range`: o tema embutido
+  (`default_theme.json`) traz a paleta neutra e pode ser sobrescrito por
+  `$VIZCTL_THEME_FILE`, `$XDG_CONFIG_HOME/vizctl/theme.json` ou
+  `~/.config/vizctl/theme.json`. Exceções semânticas: ESTADO e ENFASE, com
+  `scale.domain` e `scale.range` explícitos e comentário no título do porquê.
 - `title.text` declarativo com verbo, afirmando o achado [Knaflic cap. 1 e 7].
   `title.subtitle` com o que está sendo medido, fonte e data.
-- Unidade no título do eixo quantitativo (`%`, `R$`, `ms`, `un`, `mil`) ou
-  `axis.format` que já formata [Few cap. 12].
+- Unidade no título do eixo quantitativo usando tokens reconhecidos pelo
+  `speclint` (`ms`, `s`, `min`, `h`, `dia`, `dias`, `meses`, `un`),
+  substrings (`%`, `R$`, `(`, `/`) ou `axis.format` que já formata
+  [Few cap. 12]. Para `mil`, escreva entre parênteses (ex.: `(mil)`) para não
+  disparar `L5`.
 - Datas ISO em CSV: declare `"format": {"parse": {"campo": "date:'%Y-%m-%d'"}}`
   na `data`, senão o Vega interpreta como UTC e o mês recua um dia em UTC-3.
 - Números e datas pt-BR saem do locale que o `vizctl render-chart` injeta
@@ -90,7 +95,7 @@ Para validar apenas a spec sem renderizar (`vizctl render-chart` já executa est
 lint automaticamente em processo por padrão):
 
 ```bash
-vizctl lint-chart nome.vl.json
+vizctl lint-chart nome.vl.json [--format text|json]
 ```
 
 L1 título declarativo; L2 sem eixo y duplo; L3 barra e área partem do zero;
@@ -124,22 +129,22 @@ SVGs; `--no-lint` e `--no-leak-check` desativam quando necessário, e
 binário embute o motor Vega-Lite v5 offline em Go puro (`vego`): funde
 `theme.json` embutido por baixo do `config` da spec (a spec vence), embute
 dados locais de `data.url` (`.csv` ou `.json`), carrega fontes de
-`~/Library/Fonts` (com fallback embutido sem tofu em CI/Linux) e injeta os
-locales numérico e temporal pt-BR sem dependências externas. `--dark` troca a
-superfície para `#0F172A` e os textos para os tons claros (`--no-theme` desativa
-o tema padrão e `--theme ARQUIVO` aplica um JSON customizado).
+`~/Library/Fonts` no macOS (com fallback para a família Go Font embutida em
+Linux/CI sem tofu) e injeta os locales numérico e temporal pt-BR sem
+dependências externas. `--dark` troca a superfície para `#0F172A` por padrão e os
+textos para os tons claros (`theme-dark.json` pode sobrescrever; `--no-theme`
+desativa o tema padrão e `--theme ARQUIVO` aplica um JSON customizado).
 
-`vizctl` substitui todos os scripts locais desta skill; `~/.config/vizctl/theme.json`
-e `custom .mplstyle` permanecem disponíveis como ativos estáticos de tema.
-Em figuras geradas com matplotlib ou plotnine, carregue
-`plt.style.use("~/.agents/skills/viz-chart/custom .mplstyle")` no topo: o
-ciclo de cores é a CATEGORICA e `fig.savefig("nome.png")` já usa 200 dpi
-(`ax.bar` e `ax.plot` têm ciclos separados no matplotlib, então passe `color=`
-ao misturar marcas).
+`vizctl` substitui todos os scripts locais desta skill. Perfis de tema e
+stylesheets opcionais (por exemplo, um `.mplstyle` para matplotlib ou plotnine)
+pertencem ao perfil organizacional ou à configuração do usuário fora deste
+repositório; em matplotlib/plotnine, defina o ciclo de cores como a CATEGORICA
+e salve com 200 dpi (`ax.bar` e `ax.plot` têm ciclos separados no matplotlib,
+então passe `color=` ao misturar marcas).
 
 ### 7. Olhar o resultado
 
-Use Read no PNG. Verifique: rótulos colidindo ou cortados, título cabendo em
+Inspecione o PNG via `read_file`. Verifique: rótulos colidindo ou cortados, título cabendo em
 uma linha, eixo x legível sem rotação, barras partindo do zero, legenda perto
 do dado, cor fazendo um só trabalho, nada de grade vertical. O validador de
 paleta cobre cor; layout só o olho cobre. Se algo colidir, ajuste `width`,
@@ -165,15 +170,15 @@ paleta cobre cor; layout só o olho cobre. Se algo colidir, ajuste `width`,
 |---|---|---|
 | Google Docs / Slides | PNG 2x, fundo branco | imagem no markdown ou slide |
 | Obsidian / GitLab markdown | SVG ao lado da nota, `![alt](./nome.svg)`; guarde a `.vl.json` junto | GitLab e Obsidian renderizam SVG |
-| Artifact HTML | Vega-Embed via cdnjs (versões fixadas) com `theme.json` inline, ou SVG inline | respeitar `prefers-color-scheme` com `SUPERFICIE["dark"]` |
+| Artifact HTML | Vega-Embed via cdnjs (versões fixadas; exige rede, diferente do render offline do `vizctl`) com `theme.json` inline, ou SVG inline | respeitar `prefers-color-scheme` com `SUPERFICIE["dark"]` |
 
 Detalhes em `references/destinos.md`.
 
 ## Paleta
 
-Fonte única (SSOT) em `~/dev/vizctl/internal/tokens/tokens.go` (consultável com
-`vizctl tokens`); `~/.config/vizctl/theme.json` e `custom .mplstyle` copiam
-os mesmos hexes.
+Fonte única (SSOT) em `internal/tokens/default_tokens.json` (consultável com
+`vizctl tokens`); `~/.config/vizctl/theme.json` (e eventual `.mplstyle` do
+perfil do usuário) copiam os mesmos hexes.
 
 | Papel | Hexes |
 |---|---|
@@ -187,23 +192,26 @@ os mesmos hexes.
 Mudou um hex em `internal/tokens/default_tokens.json` (ou em `~/.config/vizctl/tokens.json`): rode
 
 ```bash
-vizctl validate-palette "#hex,#hex,..." --mode light
-vizctl validate-palette "#hex,#hex,..." --mode dark --surface "#0F172A"
-vizctl validate-palette "#hex,#hex,..." --ordinal
+vizctl validate-palette "#hex,#hex,..." --mode light [--format text|json]
+vizctl validate-palette "#hex,#hex,..." --mode dark --surface "#0F172A" [--format text|json]
+vizctl validate-palette "#hex,#hex,..." --ordinal [--format text|json]
 ```
 
 até exit 0 nos dois modos, replique em `~/.config/vizctl/theme.json` (e no ativo
-embutido do `vizctl`) e `custom .mplstyle` e cole os relatórios em
-`references/paleta.md`. Rampas passam com `--ordinal`; scatter, bolhas e mapas
-exigem `--pairs all` e ficam nos 3 primeiros slots (`--tritan` adiciona
-simulação de tritanopia).
+embutido do `vizctl`) e em eventuais stylesheets do perfil do usuário, e cole os
+relatórios em `references/paleta.md`. Rampas passam com `--ordinal`; scatter,
+bolhas e mapas exigem `--pairs all` e ficam nos 3 primeiros slots (`--tritan`
+adiciona simulação de tritanopia).
 
 ## Fontes
 
-O tema pede Outfit. Sem ela em `~/Library/Fonts`, o `vizctl render-chart` imprime um
-aviso e o PNG sai em Helvetica ou Arial. Para instalar: baixe o TTF de Outfit
-(Google Fonts) e copie para `~/Library/Fonts/`; o render serve o diretório
-sozinho. O SVG sempre declara `font-family` e depende da fonte de quem abre.
+O tema embutido (`internal/chartrender/assets/default_theme.json`) usa a pilha
+sans de sistema (`-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif`),
+com fallback para a família Go Font embutida em Linux/CI. Apenas se um
+`theme.json` customizado pedir `Outfit` ausente em `~/Library/Fonts`,
+`vizctl render-chart` emite aviso (`MissingOutfitWarning`) e cai para a família
+Go Font embutida; em SVGs, `font-family` depende das fontes de quem abre o
+arquivo.
 
 ## Referências
 

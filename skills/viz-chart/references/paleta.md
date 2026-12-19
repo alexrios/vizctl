@@ -2,8 +2,9 @@
 
 Derivada do perfil de tokens ativo (default neutro: primário `#0072B2`, ou perfil custom em `~/.config/vizctl/tokens.json`) e
 congelada só depois de `vizctl validate-palette` passar nos dois modos.
-Fonte única (SSOT): `~/dev/vizctl/internal/tokens/tokens.go` (`vizctl tokens`).
-`~/.config/vizctl/theme.json` e `custom .mplstyle` copiam os mesmos hexes.
+Fonte única (SSOT): `internal/tokens/default_tokens.json` (`vizctl tokens`).
+`~/.config/vizctl/theme.json` (e eventual `.mplstyle` opcional no perfil do
+usuário/organização) copiam os mesmos hexes.
 Mudou um hex: rode o validador, cole o relatório novo aqui.
 
 ## Superfícies
@@ -82,6 +83,14 @@ Paleta (dark, superfície #0F172A, rampa ordinal): 5 cores
   -> OK
 ```
 
+> **Nota de divergência conhecida:** os valores atualmente embutidos em
+> `internal/tokens/default_tokens.json` e `default_theme.json` /
+> `default_theme_dark.json` (`["#60A5FA", "#3B82F6", "#2563EB", "#1D4ED8", "#1E40AF"]`
+> em light e `["#DBEAFE", "#BFDBFE", "#93C5FD", "#60A5FA", "#3B82F6"]` em dark)
+> **divergem** das rampas aprovadas acima e falham em `Delta L adjacente` no
+> `vizctl validate-palette --ordinal --format json` (`#2563EB` vs `#1D4ED8`:
+> `0.058 < 0.06` em light; `#DBEAFE` vs `#BFDBFE`: `0.05 < 0.06` em dark).
+
 Mais de 5 níveis ordinais: agrupe. A rampa não cresce.
 
 ## DIVERGENTE (polaridade)
@@ -117,12 +126,14 @@ Uma série no primário `#0072B2`, o resto em `#CBD5E1` (light) ou `#334155`
 ## Rodar o validador
 
 ```bash
-vizctl validate-palette "#0072B2,#D55E00,#009E73,#C026D3,#A16207,#0284C7" --mode light
-vizctl validate-palette "#0072B2,#D55E00,#009E73,#C026D3,#A16207,#0284C7" --mode dark --surface "#0F172A"
-vizctl validate-palette "#60A5FA,#3B82F6,#2563EB,#1E40AF,#172554" --ordinal
+vizctl validate-palette "#0072B2,#D55E00,#009E73,#C026D3,#A16207,#0284C7" --mode light [--format text|json]
+vizctl validate-palette "#0072B2,#D55E00,#009E73,#C026D3,#A16207,#0284C7" --mode dark --surface "#0F172A" [--format text|json]
+vizctl validate-palette "#60A5FA,#3B82F6,#2563EB,#1E40AF,#172554" --ordinal [--format text|json]
 ```
 
-Limiares: L 0,43 a 0,77 light e 0,48 a 0,67 dark; croma >= 0,10; dE adjacente
-sob protan e deutan (Machado 2009) >= 8, entre 6 e 8 é WARN e exige rótulo
-direto; dE visão normal >= 15; contraste >= 3:1 (WARN abaixo, exige rótulo).
-`--ordinal`: L monótona, delta L >= 0,06, extremo claro >= 2:1, matiz único.
+Limiares: L (luminosidade OKLCH) 0,43 a 0,77 light e 0,48 a 0,67 dark; croma
+>= 0,10; dE (distância de cor delta E) adjacente sob protanopia e deuteranopia
+(Machado 2009) >= 8, entre 6 e 8 é WARN e exige rótulo direto; dE visão normal
+>= 15; contraste >= 3:1 (WARN abaixo, exige rótulo). `--ordinal`: L monótona,
+delta L >= 0,06, extremo claro >= 2:1, matiz único. `--tritan` adiciona
+simulação de tritanopia.

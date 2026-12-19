@@ -28,6 +28,7 @@ zero JavaScript runtime dependencies.
 - Version: `v0.1.0`
 - Copyright: Alex Rios
 - SPDX license identifier: `MIT`
+- Upstream license notice: https://github.com/alexrios/vego/blob/v0.1.0/LICENSE
 - Embedded fallback fonts: Go Font Family (`golang.org/x/image/font/gofont`, `BSD-3-Clause`)
 
 ## d2 (`v0.9.0`)

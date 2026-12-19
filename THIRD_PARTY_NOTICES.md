@@ -17,7 +17,7 @@ rasterize `.excalidraw` JSON v2 scenes to SVG and PNG.
 - SPDX license identifier: `MIT`
 - Upstream license notice: https://github.com/alexrios/godraw/blob/v0.1.0/LICENSE
 
-## vego (`v0.1.0`)
+## vego (`v0.1.1`)
 
 `internal/chartrender` embeds `github.com/alexrios/vego` directly as an
 in-process pure-Go (`CGO_ENABLED=0`) library to parse, validate, compile, and
@@ -25,10 +25,10 @@ render Vega-Lite v5 specifications directly to SVG and PNG with zero Chrome and
 zero JavaScript runtime dependencies.
 
 - Upstream project: https://github.com/alexrios/vego
-- Version: `v0.1.0`
+- Version: `v0.1.1`
 - Copyright: Alex Rios
 - SPDX license identifier: `MIT`
-- Upstream license notice: https://github.com/alexrios/vego/blob/v0.1.0/LICENSE
+- Upstream license notice: https://github.com/alexrios/vego/blob/v0.1.1/LICENSE
 - Embedded fallback fonts: Go Font Family (`golang.org/x/image/font/gofont`, `BSD-3-Clause`)
 
 ## d2 (`v0.9.0`)

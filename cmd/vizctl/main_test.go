@@ -77,6 +77,7 @@ func TestHelpDelegationAcrossAllSubcommandsAndAliases(t *testing.T) {
 		"render",
 		"lint-table",
 		"tokens",
+		"mcp",
 	}
 
 	for _, cmd := range commands {

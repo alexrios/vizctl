@@ -10,6 +10,7 @@ import (
 	"github.com/alexrios/vizctl/internal/d2render"
 	"github.com/alexrios/vizctl/internal/excalidraw"
 	"github.com/alexrios/vizctl/internal/leakcheck"
+	"github.com/alexrios/vizctl/internal/mcp"
 	"github.com/alexrios/vizctl/internal/palette"
 	"github.com/alexrios/vizctl/internal/speclint"
 	"github.com/alexrios/vizctl/internal/tablelint"
@@ -34,6 +35,7 @@ Commands:
   render-chart       Lint, leak-check, and render Vega-Lite v5 specs offline in pure Go via embedded vego (alias: render)
   lint-table         Lint Markdown pipe tables and HTML <table class="viz"> artifacts (T1..T14)
   tokens             Inspect design tokens from profile JSON or embedded neutral default
+  mcp                Run as an opt-in stdio MCP server (optional --app-html for MCP App UI)
   doctor             Check embedded engines, active token/theme profiles, and installed skills
   version            Show vizctl and embedded godraw/vego/d2 versions
   help               Show help for vizctl or a specific command
@@ -125,6 +127,10 @@ func lookupCommand(name string) (runnerFunc, bool) {
 		return tablelint.Run, true
 	case "tokens":
 		return tokens.Run, true
+	case "mcp":
+		return func(args []string, stdout, stderr io.Writer) int {
+			return mcp.Run(args, version, stdout, stderr)
+		}, true
 	case "doctor":
 		return runDoctor, true
 	default:

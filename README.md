@@ -64,6 +64,7 @@ Since `v0.5.0`, `validate-palette`, `lint-chart`, `lint-d2`, `lint-excalidraw`, 
 | `lint-table` | — | `T1..T14` (MD/HTML; `--max-cols` default `7`, `--locale` default `pt`, `--format text\|json`) | `vizctl lint-table t.md --max-cols 9 --locale en` |
 | `leak-check` | — | paths, URLs, emails, secrets split across SVG/XML/JSON nodes | `vizctl leak-check . --deny-list ../deny.txt` |
 | `tokens` | — | profile JSON/table (`--scope`, `--profile`, `--format`) | `vizctl tokens --scope chart --format json` |
+| `mcp` | — | opt-in stdio MCP server (optional `--app-html FILE` / `VIZCTL_APP_HTML` for MCP App clients like `alexrios/vizctl-antigravity`) | `vizctl mcp --app-html app.html` |
 | `doctor` | — | engines, profiles, `~/.agents/skills/` symlinks | `vizctl doctor` |
 | `version` | `--version`, `-v` | `vizctl` and embedded engine versions | `vizctl version` |
 | `help` | `-h`, `--help` | global or per-command flags | `vizctl help render-chart` |

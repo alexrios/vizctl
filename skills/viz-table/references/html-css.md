@@ -1,17 +1,12 @@
-# Tabela HTML para artifacts
+# HTML table for artifacts
 
-Use HTML só quando o destino for um artifact (página publicada). Vault, GitLab e Google Docs
-recebem markdown; o exportador aplica o perfil ativo no post-pass. O snippet abaixo passa em
-`vizctl lint-table` (T2 a T14; T1 se aplica só a Markdown) e reproduz o mesmo visual que o exportador aplica às tabelas no Docs:
-header com fundo `#F1F5F9`, borda `#E5E7EB` de 1pt, fonte sans do sistema 11pt (`default_tokens.json`), padding 6pt por 8pt.
+Use HTML only when the destination is an artifact (published page). Vault, GitLab, and Google Docs receive Markdown; the exporter applies the active token profile in the post-pass. The snippet below passes `vizctl lint-table` (`T2` to `T14`; `T1` applies only to Markdown) and matches the visual style the exporter applies to Docs tables: `#F1F5F9` header background, `1pt` `#E5E7EB` border, system sans `11pt` (`default_tokens.json`), and `6pt` by `8pt` padding.
 
-## Diferença consciente em relação ao Google Docs
+Write all table headers, captions, and notes in the language of the user's request. The snippet below keeps Portuguese sample text and numbers to demonstrate `--locale pt` formatting (decimal comma, thousands dot, `n/a`).
 
-O exportador desenha a grade completa (as quatro bordas de cada célula) porque a API do Docs
-só oferece borda por célula e a grade uniforme é o que o Docs renderiza sem artefatos.
-No HTML temos controle total, então seguimos o cânone: só regras horizontais, e apenas
-três delas, abaixo do header, acima do total e no fim [Schwabish G2; Tufte Envisioning cap. 3].
-Cores, fonte, tamanho e padding são idênticos.
+## Intentional difference from Google Docs
+
+The exporter draws a full grid (all four borders on every cell) because the Docs API only exposes per-cell borders, and a uniform grid is what Docs renders without artifacts. In HTML we have full control, so we follow the canon: horizontal rules only, and only three of them, under the header, above the total, and at the bottom [Schwabish G2; Tufte Envisioning ch. 3]. Colors, font, size, and padding are identical.
 
 ## Snippet
 
@@ -97,30 +92,24 @@ Cores, fonte, tamanho e padding são idênticos.
 </div>
 ```
 
-## Regras embutidas no snippet
+## Rules built into the snippet
 
-| Regra | Onde no CSS ou HTML |
+| Rule | Where in CSS or HTML |
 |---|---|
-| T9 sem regras verticais | só `border-bottom`; nenhum `border`, `border-left` ou `border-right` |
-| T10 algarismos tabulares | `font-variant-numeric: tabular-nums` em `table.viz` |
-| T11 número à direita | `class="num"` em cada `td` e `th` numérico |
-| T12 estrutura | `<thead>` sempre; `<tfoot>` quando há linha Total |
-| T2 unidade no header | `(mil/dia)`, `(ms)` |
-| T5 vazio explícito | escreva `n/d`, nunca uma célula `td` sem conteúdo |
-| T13 percentil não agregável | `n/a` em `p50 (ms)` e `p95 (ms)` na linha Total |
-| T14 soma aditiva | `1.240,5 + 312,0 + 98,7 = 1.651,2` em `Requisições (mil/dia)` |
-| Destaque | só `.estado-ok`, `.estado-alerta`, `.estado-erro` (cores de estado do perfil) com redundância não cromática (`<strong>` + limiar explícito), nunca fundo colorido em série |
+| `T9` no vertical rules | `border-bottom` only; no `border`, `border-left`, or `border-right` |
+| `T10` tabular figures | `font-variant-numeric: tabular-nums` on `table.viz` |
+| `T11` right-aligned numbers | `class="num"` on every numeric `td` and `th` (`td` checked automatically; `th` manual) |
+| `T12` structure | always `<thead>`; `<tfoot>` whenever there is a Total row |
+| `T2` unit in header | `(mil/dia)`, `(ms)` |
+| `T5` explicit empty | write `n/d`, never an empty `td` cell |
+| `T13` non-aggregable percentile | `n/a` in `p50 (ms)` and `p95 (ms)` on the Total row |
+| `T14` additive sum | `1.240,5 + 312,0 + 98,7 = 1.651,2` in `Requisições (mil/dia)` |
+| Highlighting | only `.estado-ok`, `.estado-alerta`, `.estado-erro` (profile status colors) with non-chromatic redundancy (`<strong>` + explicit threshold), never a colored background across a series |
 
-## Tema escuro
+## Dark theme
 
-Os valores dark seguem `table_dark` do perfil ativo (`vizctl tokens --scope table`).
-O padrão de três blocos (`:root`, `@media` guardado por `:not([data-theme="light"])`,
-`:root[data-theme="dark"]`) segue o contrato dos artifacts, onde o leitor pode forçar o tema.
+Dark values follow `table_dark` in the active profile (`vizctl tokens --scope table`). The three-block pattern (`:root`, `@media` guarded by `:not([data-theme="light"])`, `:root[data-theme="dark"]`) matches the artifact contract, allowing the reader to override the theme.
 
-## Fontes
+## Fonts
 
-O snippet usa a mesma pilha sans de sistema de `internal/tokens/default_tokens.json`
-(`-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif`), sem exigir
-fonte externa. Caso um perfil customizado opte por uma webfont em artifact HTML, o `<link>`
-de CDN exige rede (diferente da renderização offline do `vizctl`); confira o alinhamento de
-`tabular-nums` no render final.
+The snippet uses the same system sans stack as `internal/tokens/default_tokens.json` (`-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif`), requiring no external font. If a custom profile selects a webfont for an HTML artifact, the CDN `<link>` requires network access (unlike `vizctl` offline rendering); verify `tabular-nums` alignment in the final render.

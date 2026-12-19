@@ -1,56 +1,57 @@
-# Escolher a forma
+# Choosing the form
 
-Decida a forma antes da cor. A tarefa do leitor escolhe o gráfico, e às vezes a
-resposta certa não é gráfico. Cruzamento de FT Visual Vocabulary, Munzner
-(cap. 5 e 7) e Few (cap. 3, 6 e 11).
+Decide the form before color. The reader's task chooses the chart, and
+sometimes the right answer is not a chart. Synthesized from FT Visual
+Vocabulary, Munzner (ch. 5 and 7), and Few (ch. 3, 6, and 11).
 
-## Não é gráfico
+## When it is not a chart
 
-| Os dados são... | Use | Em vez de |
+| Your data is... | Use | Instead of |
 |---|---|---|
-| Um valor atual, talvez com variação | Número em destaque com delta e, se houver série, sparkline | Barra única |
-| Até 3 números | Frase ou bullets | Gráfico de barras com 3 barras |
-| Mais de 7 categorias que o leitor precisa ler com precisão | Tabela (skill viz-table) | Mais cores |
-| Valores exatos para consulta, não comparação | Tabela (viz-table) | Barras com rótulo em cada uma |
-| Uma razão contra um limite | Barra de progresso ou bullet graph | Pizza de 2 fatias |
+| A single current value, maybe with change | Callout number with delta and, if there is a series, a sparkline | Single bar |
+| Up to 3 numbers | Sentence or bullets | 3-bar chart |
+| More than 7 categories that the reader must read accurately | Table (`viz-table` skill) | More colors |
+| Exact lookup values, not comparison | Table (`viz-table`) | Bars with labels on every bar |
+| One ratio against a threshold | Progress bar or bullet graph | 2-slice pie chart |
 
-## Tarefa para forma
+## Task to form
 
-| Tarefa do leitor | Forma padrão | Alternativa | Anti-forma | Cor |
+| Reader task | Default form | Alternative | Anti-pattern | Color |
 |---|---|---|---|---|
-| Comparar magnitude entre categorias | Barras horizontais, ordenadas por valor | Lollipop se > 12 categorias | Pizza, barras 3D, eixo sem zero | 1 matiz (slot 1) |
-| Ver ranking | Barras horizontais ordenadas | Dumbbell para antes e depois | Pizza | 1 matiz, ênfase no item de interesse |
-| Tendência no tempo (1 série) | Linha | Área se o volume acumulado importa; barras se poucos períodos discretos | Linha suavizada, eixo y sem zero em área | 1 matiz |
-| Tendência no tempo (2 a 6 séries) | Linhas com rótulo direto no fim | Small multiples se cruzam muito | Eixo y duplo, legenda longe do dado | CATEGORICA em ordem |
-| Mudança entre dois períodos por item | Dumbbell ou slope chart | Barras agrupadas se poucos itens | Barras agrupadas com muitos itens | 2 tons de 1 matiz |
-| Parte de um todo, 1 momento | Barra empilhada única ou barras simples ordenadas | Pizza só com até 3 fatias e diferença grande | Donut com 8 fatias, pizza explodida | CATEGORICA |
-| Parte de um todo, ao longo do tempo | Área empilhada 100% ou barras empilhadas | Linhas de percentual se as partes importam mais que o total | Pizzas lado a lado | CATEGORICA |
-| Distribuição de 1 variável | Histograma | Densidade se contínua e muitos pontos; boxplot para resumo | Barras de média sem dispersão | 1 matiz |
-| Distribuição entre grupos | Boxplot ou violino por grupo | Strip plot se poucos pontos; ridgeline se muitos grupos | Barras de média com erro escondido | 1 matiz ou CATEGORICA |
-| Correlação entre 2 variáveis | Scatter | Scatter com facetas por grupo; linha de tendência se pedida | Linha ligando pontos não ordenados | 1 matiz; até 3 grupos com `--pairs all` |
-| Desvio de uma referência ou meta | Barras divergentes a partir do zero | Linha com referência marcada por `rule` | Duas barras (real e meta) por item | DIVERGENTE |
-| Escala ordenada (Likert, sentimento) | Barra empilhada divergente centrada no neutro | Barras simples por nível | Pizza | DIVERGENTE |
-| Magnitude em grade (dia x hora, serviço x métrica) | Heatmap | Tabela com fundo colorido se precisa ler valores | Barras 3D, bolhas em grade | SEQUENCIAL |
-| Fluxo entre estados ou etapas | Barras de funil (horizontais, ordenadas) | Sankey só se o desvio entre caminhos é o ponto | Funil trapezoidal, pirâmide | ORDINAL |
-| Espaço geográfico | Coroplético por região | Bolhas proporcionais se o valor é absoluto | Mapa de calor sem normalizar por população | SEQUENCIAL |
-| Uma série importa, o resto é contexto | Ênfase: 1 matiz e o resto em `ENFASE` | Small multiples com a série destacada em cada painel | 6 linhas coloridas iguais | 1 matiz + cinza |
-| Muitas séries (> 6) | Small multiples com mesma escala | Agrupar cauda em "Outros" | Gerar mais matizes | 1 matiz por painel |
+| Compare magnitude across categories | Horizontal bars, sorted by value | Lollipop if > 12 categories | Pie, 3D bars, non-zero baseline | 1 hue (slot 1) |
+| View ranking | Sorted horizontal bars | Dumbbell for before and after | Pie | 1 hue, emphasis on item of interest |
+| Trend over time (1 series) | Line | Area if cumulative volume matters; bars for few discrete periods | Smoothed line, area y-axis not starting at zero | 1 hue |
+| Trend over time (2 to 6 series) | Lines with direct end labels | Small multiples if lines cross heavily | Dual y-axis, legend far from data | `CATEGORICAL` in order |
+| Change between two periods per item | Dumbbell or slope chart | Grouped bars if few items | Grouped bars with many items | 2 shades of 1 hue |
+| Part-to-whole, 1 snapshot | Single stacked bar or sorted simple bars | Pie only with up to 3 slices and large difference | 8-slice donut, exploded pie | `CATEGORICAL` |
+| Part-to-whole over time | 100% stacked area or stacked bars | Percentage lines if parts matter more than total | Side-by-side pies | `CATEGORICAL` |
+| Distribution of 1 variable | Histogram | Density if continuous with many points; boxplot for summary | Mean bars without spread | 1 hue |
+| Distribution across groups | Boxplot or violin per group | Strip plot for few points; ridgeline for many groups | Mean bars hiding error | 1 hue or `CATEGORICAL` |
+| Correlation between 2 variables | Scatter | Faceted scatter by group; trend line if requested | Line connecting unordered points | 1 hue; up to 3 groups with `--pairs all` |
+| Deviation from reference or target | Diverging bars from zero | Line with target `rule` | Two bars (actual and target) per item | `DIVERGING` |
+| Ordered scale (Likert, sentiment) | Diverging stacked bar centered on neutral | Simple bars per level | Pie | `DIVERGING` |
+| Magnitude on a grid (day x hour, service x metric) | Heatmap | Color-filled table if exact values matter | 3D bars, bubbles in a grid | `SEQUENTIAL` |
+| Flow between states or stages | Funnel bars (horizontal, ordered) | Sankey only if branching between paths is the point | Trapezoidal funnel, pyramid | `ORDINAL` |
+| Geographic space | Choropleth by region | Proportional bubbles if values are absolute | Heatmap not normalized by population | `SEQUENTIAL` |
+| One series matters, the rest is context | Emphasis: 1 hue and the rest in `EMPHASIS` | Small multiples highlighting the focus series in each panel | 6 equally bright lines | 1 hue + gray |
+| Many series (> 6) | Small multiples with shared scale | Group tail into "Other" | Generating extra hues | 1 hue per panel |
 
-## Regras que sustentam a tabela
+## Rules behind the table
 
-- Posição em eixo comum é o canal mais preciso; comprimento vem depois; ângulo,
-  área e cor ficam por último [Munzner cap. 5; Bertin]. Por isso barra vence
-  pizza e scatter vence bolha.
-- Ordene categorias nominais por valor, nunca por ordem alfabética, salvo se o
-  leitor vai procurar pelo nome [Few cap. 11].
-- Horizontal quando os rótulos são longos ou há mais de 6 categorias; vertical
-  quando o eixo é tempo [Few cap. 6; Wilke cap. 13].
-- Barras e áreas codificam por comprimento e precisam partir do zero; linhas e
-  pontos codificam por posição e podem ter eixo recortado se a variação é o
-  ponto, dizendo isso no título [Tufte VDQI cap. 2; Wilke cap. 17].
-- Duas medidas com escalas diferentes: dois gráficos alinhados ou indexar a uma
-  base comum. Nunca eixo y duplo [Few cap. 12; Wilke cap. 21].
-- Sequencial é o padrão seguro para magnitude; categórica só quando as séries
-  são o assunto; divergente só quando existe um zero ou meta com significado
-  [Wilke cap. 4; Munzner cap. 10].
-- Mais de 6 séries: agrupe, facete ou troque de forma. Nunca gere um 7º matiz.
+- Position on a common scale is the most accurate channel; length comes next;
+  angle, area, and color rank last [Munzner ch. 5; Bertin]. That is why bars
+  beat pies and scatter plots beat bubble charts.
+- Sort nominal categories by value, never alphabetically, unless the reader will
+  look items up by name [Few ch. 11].
+- Use horizontal layout when labels are long or there are more than 6
+  categories; vertical when the x-axis is time [Few ch. 6; Wilke ch. 13].
+- Bars and areas encode length and must start at zero; lines and points encode
+  position and may use a truncated axis if variation is the point, provided the
+  title says so [Tufte VDQI ch. 2; Wilke ch. 17].
+- Two metrics with different scales: use two aligned charts or index both to a
+  common baseline. Never use a dual y-axis [Few ch. 12; Wilke ch. 21].
+- Sequential is the safe default for magnitude; categorical only when series
+  are the subject; diverging only when a meaningful zero or target exists
+  [Wilke ch. 4; Munzner ch. 10].
+- More than 6 series: group, facet, or switch chart forms. Never generate a 7th
+  hue.

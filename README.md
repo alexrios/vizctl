@@ -40,8 +40,8 @@ Set up `vizctl` (`v0.6.0`, https://github.com/alexrios/vizctl) on this workstati
    - Linux (or without Homebrew): download the matching archive from GitHub Releases or run `go install github.com/alexrios/vizctl/cmd/vizctl@latest` (requires Go 1.27+).
 2. Clone the repository at tag `v0.6.0` (detached HEAD is expected; upgrade later with `git fetch --tags && git checkout <new-tag>`):
    - `git clone --branch v0.6.0 https://github.com/alexrios/vizctl.git ~/dev/vizctl`
-   - Run `mise run install-skills` inside `~/dev/vizctl` (links all 5 skills into `~/.agents/skills/`, 3 — `viz-arch`, `viz-chart`, `viz-table` — into `~/.claude/skills/`, and 3 — `viz-arch`, `draw-excalidraw`, `draw-excalidraw-pt-br` — into `~/.gemini/config/skills/`). Without `mise`, create those symlinks manually.
-3. Run `vizctl doctor` and report the status of embedded engines, profiles under `~/.config/vizctl/`, and the 5 symlinks under `~/.agents/skills/` (it checks `~/.agents/skills/` only, via `os.Lstat`, not `~/.claude/skills/` or `~/.gemini/config/skills/`).
+   - Run `mise run install-skills` inside `~/dev/vizctl` (links all 4 skills into `~/.agents/skills/`, 3 — `viz-arch`, `viz-chart`, `viz-table` — into `~/.claude/skills/`, and 2 — `viz-arch`, `draw-excalidraw` — into `~/.gemini/config/skills/`). Without `mise`, create those symlinks manually.
+3. Run `vizctl doctor` and report the status of embedded engines, profiles under `~/.config/vizctl/`, and the 4 symlinks under `~/.agents/skills/` (it checks `~/.agents/skills/` only, via `os.Lstat`, not `~/.claude/skills/` or `~/.gemini/config/skills/`).
 4. If I have an organization token/theme addon repo (`tokens.json`, `theme.json`, `theme-dark.json`), ask for its path before configuring `~/.config/vizctl/`. Otherwise keep the embedded neutral default profile (inspect with `vizctl tokens --format json`).
 5. Verify the setup by running `vizctl version` (expected: `0.6.0`) and `vizctl tokens --scope chart --format json`.
 ```
@@ -140,13 +140,12 @@ Additional runtime environment variables:
 
 ## Bundled Skills (`skills/`)
 
-| Skill | Language | Scope |
-|---|---|---|
-| `viz-arch` | EN | Architecture & spatial micro-diagram rules, entropy gate (prose vs table vs chart), clean-context brief |
-| `viz-chart` | PT-BR | Vega-Lite chart canon, channel mapping, destination sizing |
-| `viz-table` | PT-BR | Markdown & HTML table canon (`T1..T14`), `n/d` vs `n/a`, no em-dash |
-| `draw-excalidraw` | EN | Native Excalidraw JSON v2 authoring, delta semiotics (`+`/`~`/`-`), `1x` review |
-| `draw-excalidraw-pt-br` | PT-BR | Same as `draw-excalidraw`, Brazilian Portuguese conventions |
+| Skill | Scope |
+|---|---|
+| `viz-arch` | Architecture & spatial micro-diagram rules, entropy gate (prose vs table vs chart), clean-context brief |
+| `viz-chart` | Vega-Lite chart canon, channel mapping, destination sizing |
+| `viz-table` | Markdown & HTML table canon (`T1..T14`), `n/d` vs `n/a`, no em-dash |
+| `draw-excalidraw` | Native Excalidraw JSON v2 authoring, delta semiotics (`+`/`~`/`-`), `1x` review |
 
 ## Dev & Releases
 

@@ -1,68 +1,65 @@
-# Regras de tabela
+# Table rules
 
-Cada regra cita a fonte em forma curta (obras em `bibliografia.md`) e declara se o
-`vizctl lint-table` a verifica (`lint: Tx`) ou se é julgamento (`manual`). Numeração de
-Schwabish segue as dez guidelines de "Ten Guidelines for Better Tables" (2020). Few é
-"Show Me the Numbers", 2ª edição: cap. 3 "Differing roles of tables and graphs", cap. 4
-"Fundamental variations of tables", cap. 9 "Table design". Limiares marcados como
-`heurística` são escolha desta skill, não número dos autores.
+Each rule cites its source in short form (full citations in `bibliografia.md`) and states whether `vizctl lint-table` checks it (`lint: Tx`) or whether it is a judgment call (`manual`). Schwabish numbering follows the ten guidelines in "Ten Guidelines for Better Tables" (2020). Few refers to "Show Me the Numbers", 2nd edition: ch. 3 "Differing roles of tables and graphs", ch. 4 "Fundamental variations of tables", ch. 9 "Table design". Thresholds marked `heuristic` are choices of this skill, not numbers from the cited authors.
 
-## A. Antes de desenhar
+Write all table headers, captions, and notes in the language of the user's request.
 
-| Id | Regra | Fonte | Verificação |
+## A. Before designing
+
+| Id | Rule | Source | Check |
 |---|---|---|---|
-| A1 | Use tabela quando o leitor precisa de valores exatos, vai comparar itens individuais ou consultar um valor específico. Use gráfico quando a mensagem é forma, tendência ou distribuição. | Few cap. 3 | manual |
-| A2 | Até 3 números viram frase no texto; a tabela não paga o custo de leitura. Heurística. | Few cap. 3 | manual |
-| A3 | Mais de cerca de 30 linhas sem ordenação útil vira gráfico ou se divide em tabelas menores por grupo. Heurística. | Few cap. 9; Datawrapper | manual |
-| A4 | Escreva a pergunta que o leitor faz à tabela antes de escolher colunas. Toda coluna responde a essa pergunta ou sai. | Few cap. 9; Tufte Envisioning cap. 3 | manual |
-| A5 | Ordene as linhas pela pergunta: por valor quando a pergunta é "quem é maior", alfabética quando é consulta, temporal quando é evolução. Nunca pela ordem em que os dados chegaram. | Schwabish G9; Few cap. 9 | manual |
+| A1 | Use a table when the reader needs exact values, compares individual items, or looks up a specific value. Use a chart when the message is shape, trend, or distribution. | Few ch. 3 | manual |
+| A2 | Up to 3 numbers belong in prose; a table does not repay its reading cost. Heuristic. | Few ch. 3 | manual |
+| A3 | More than about 30 rows with no useful sort order becomes a chart or splits into smaller tables by group. Heuristic. | Few ch. 9; Datawrapper | manual |
+| A4 | Write the question the reader asks the table before picking columns. Every column helps answer that question or gets cut. | Few ch. 9; Tufte Envisioning ch. 3 | manual |
+| A5 | Sort rows by the question: by value for "which is largest", alphabetically for lookup, chronologically for trends. Never by arrival order. | Schwabish G9; Few ch. 9 | manual |
 
-## B. Colunas e cabeçalho
+## B. Columns and header
 
-| Id | Regra | Fonte | Verificação |
+| Id | Rule | Source | Check |
 |---|---|---|---|
-| B1 | Até 7 colunas. Acima disso, divida a tabela ou mova colunas para uma segunda tabela. Heurística. | Few cap. 9 | lint: T3 |
-| B2 | Unidade e escala no header (`(ms)`, `(R$ mil)`, `(%)`), nunca repetida em cada célula. Contagens levam `(un)` ou `(n)`. | Schwabish G7 | lint: T2 |
-| B3 | Header alinhado como o conteúdo da coluna: à direita sobre números, à esquerda sobre texto. | Schwabish G3, G4; Bringhurst 3.2 | lint: T1 (md), T11 (HTML, só `td`; `th` manual) |
-| B4 | Header visualmente separado do corpo: fundo `#F1F5F9` e regra abaixo, ou negrito, nunca os dois mais caixa alta. | Schwabish G1 | lint: T12 (HTML); manual (md) |
-| B5 | Primeira coluna é o identificador da linha, em texto, à esquerda. | Few cap. 9 | manual |
+| B1 | Up to 7 columns. Beyond that, split the table or move columns into a second table. Heuristic. | Few ch. 9 | lint: T3 |
+| B2 | Put unit and scale in the header (e.g., `(ms)`, `(R$ mil)`, `(%)`), never repeated in each cell. Counts carry `(un)` or `(n)` (or `(count)`). | Schwabish G7 | lint: T2 |
+| B3 | Align each header with its column content: right over numbers, left over text. | Schwabish G3, G4; Bringhurst 3.2 | lint: T1 (md), T11 (HTML, `td` only; `th` manual) |
+| B4 | Visually separate the header from the body: `#F1F5F9` fill and bottom rule, or bold, never both plus all caps. | Schwabish G1 | lint: T12 (HTML); manual (md) |
+| B5 | The first column is the row identifier, in text, left-aligned. | Few ch. 9 | manual |
 
-## C. Números
+## C. Numbers
 
-| Id | Regra | Fonte | Verificação |
+| Id | Rule | Source | Check |
 |---|---|---|---|
-| C1 | Números alinhados à direita, com `---:` em markdown e `class="num"` em HTML. | Schwabish G3; Bringhurst 3.2 | lint: T1, T11 |
-| C2 | Algarismos tabulares (`font-variant-numeric: tabular-nums`) para as colunas se empilharem. Em markdown isso é dado pelo destino; no HTML é obrigatório. | Butterick, "alternate figures"; Bringhurst 3.2 | lint: T10 |
-| C3 | Mesma precisão em toda a coluna. Escolha a menor precisão que responde à pergunta. | Schwabish G5; Few cap. 9 | lint: T4 |
-| C4 | Vírgula decimal e ponto de milhar (pt-BR). Use `--locale en` só se o documento inteiro estiver em inglês. | Datawrapper; convenção do projeto | lint: T8 |
-| C5 | Célula vazia é proibida. Diferencie `n/d` (dado não coletado) de `n/a` (não aplicável, ex.: 0 incidentes) e, se a razão importar, explique na nota de rodapé. | Datawrapper | lint: T5 |
-| C6 | Sinal negativo com hífen-menos simples; percentuais com o símbolo colado ao número (`12,5%`). | Butterick | manual |
+| C1 | Right-align numbers, with `---:` in Markdown and `class="num"` in HTML. | Schwabish G3; Bringhurst 3.2 | lint: T1, T11 |
+| C2 | Use tabular figures (`font-variant-numeric: tabular-nums`) so columns stack cleanly. In Markdown the destination handles it; in HTML it is required. | Butterick, "alternate figures"; Bringhurst 3.2 | lint: T10 |
+| C3 | Keep the same precision down the entire column. Pick the lowest precision that answers the question. | Schwabish G5; Few ch. 9 | lint: T4 |
+| C4 | Localization: `--locale pt` (default) enforces PT-BR decimal comma and thousands dot (e.g., `1.240,5`) and currency like `R$`. Pass `--locale en` only when the entire document is in English. | Datawrapper; project convention | lint: T8 |
+| C5 | Empty cells are forbidden. Distinguish `n/d` (data not collected) from `n/a` (not applicable, e.g., 0 incidents) and explain the distinction in the footnote when it matters. | Datawrapper | lint: T5 |
+| C6 | Use a plain hyphen-minus for negatives; attach the percent sign directly to the number (`12,5%` / `12.5%`). | Butterick | manual |
 
-## D. Linhas, regras e espaço
+## D. Rows, rules, and spacing
 
-| Id | Regra | Fonte | Verificação |
+| Id | Rule | Source | Check |
 |---|---|---|---|
-| D1 | Sem regras verticais. Sem grade. Regras horizontais só sob o header, sobre o total e no fim. | Schwabish G2; Tufte Envisioning cap. 3 | lint: T9 (HTML); manual (md) |
-| D2 | Agrupe linhas com espaço em branco ou linha em branco, não com regras nem zebra. | Schwabish G6, G9; Tufte Envisioning cap. 3 | manual |
-| D3 | Linha Total, quando existir, é a última, em negrito. | Few cap. 9 | lint: T6 |
-| D3a | Nunca agregue colunas de percentil (`p50`, `p90`, `p95`, `p99`) por soma ou média ponderada na linha Total; use `n/a` ou o percentil global medido. | Few cap. 9 | lint: T13 |
-| D3b | Somas de colunas aditivas na linha Total devem bater com a soma das linhas precedentes (dentro da tolerância de arredondamento). | Few cap. 9 | lint: T14 |
-| D4 | Sem em-dash nem en-dash em célula. Para faixas use "a" (`10 a 20`); para dado não coletado use `n/d`; para não aplicável use `n/a`. Convenção deste projeto para texto assinado. Butterick recomenda en-dash em faixas; esta skill diverge dele de propósito. | convenção do projeto | lint: T7 |
-| D5 | Tamanho 11pt conforme perfil ativo (`vizctl tokens --scope table`, `size_table_pt`); padding 6pt vertical, 8pt horizontal no snippet HTML (`references/html-css.md`). | perfil de tokens / snippet | manual |
+| D1 | No vertical rules. No gridlines. Horizontal rules only under the header, above the total, and at the bottom. | Schwabish G2; Tufte Envisioning ch. 3 | lint: T9 (HTML); manual (md) |
+| D2 | Group rows with whitespace or a blank line, not rules or zebra striping. | Schwabish G6, G9; Tufte Envisioning ch. 3 | manual |
+| D3 | A Total row, when present, goes last and in bold. | Few ch. 9 | lint: T6 |
+| D3a | Never aggregate percentile columns (`p50`, `p90`, `p95`, `p99`) by sum or weighted average in the Total row; use `n/a` or the measured global percentile. | Few ch. 9 | lint: T13 |
+| D3b | Sums of additive columns in the Total row must match the sum of the preceding rows (within rounding tolerance). | Few ch. 9 | lint: T14 |
+| D4 | No em-dashes or en-dashes in cells. For ranges use `"a"` (PT-BR, e.g., `10 a 20`) or `"to"` (EN); for not-collected data use `n/d`; for not-applicable use `n/a`. Project convention. Butterick recommends en-dashes for ranges; this skill intentionally diverges. | project convention | lint: T7 |
+| D5 | Font size `11pt` per active profile (`vizctl tokens --scope table`, `size_table_pt`); padding `6pt` vertical, `8pt` horizontal in the HTML snippet (`references/html-css.md`). | token profile / snippet | manual |
 
-## E. Destaque e camadas
+## E. Highlighting and layering
 
-| Id | Regra | Fonte | Verificação |
+| Id | Rule | Source | Check |
 |---|---|---|---|
-| E1 | Destaque só com as cores de estado do perfil ativo e só quando o valor tem semântica de estado. Nunca cor para "chamar atenção". Em HTML, inclua redundância não cromática (negrito + nota de limiar, ex.: `> 20%`). | Schwabish G8; perfil de tokens | manual |
-| E2 | Um único destaque por tabela. Dois destaques competem; três são ruído. | Schwabish G8; Tufte Envisioning cap. 3 | manual |
-| E3 | Camadas: dado em primeiro plano, estrutura (regras, fundo de header) em segundo, quase invisível. Se a estrutura aparece antes do dado, remova. | Tufte Envisioning cap. 3 | manual |
-| E4 | Sem emoji, ícone decorativo ou seta em célula. Sparkline, mini barra ou fundo graduado (heatmap) são bem-vindos quando a pergunta do leitor é tendência ou ranking dentro da tabela; em markdown isso vira coluna numérica de variação, em HTML vira `<svg>` inline na célula. | Schwabish G10; Few cap. 9; Datawrapper | manual |
+| E1 | Highlight only with the active profile's status colors and only when the value carries status semantics. Never use color just to draw attention. In HTML, include non-chromatic redundancy (bold + threshold note, e.g., `> 20%`). | Schwabish G8; token profile | manual |
+| E2 | At most one highlight per table. Two highlights compete; three are noise. | Schwabish G8; Tufte Envisioning ch. 3 | manual |
+| E3 | Layering: data in the foreground, structure (rules, header background) in the background, nearly invisible. If structure reads before data, remove it. | Tufte Envisioning ch. 3 | manual |
+| E4 | No emojis, decorative icons, or arrows in cells. Sparklines, mini bars, or graduated backgrounds (heatmaps) are welcome when the reader's question is trend or ranking inside the table; in Markdown use a numeric delta column, in HTML use inline `<svg>` in the cell. | Schwabish G10; Few ch. 9; Datawrapper | manual |
 
-## F. Texto ao redor
+## F. Surrounding text
 
-| Id | Regra | Fonte | Verificação |
+| Id | Rule | Source | Check |
 |---|---|---|---|
-| F1 | Legenda numerada antes da tabela ("Tabela 1. ...") dizendo o que, onde e quando. | Few cap. 9; Wilke cap. 22 | manual |
-| F2 | Fonte dos dados e data de corte em nota logo após a tabela. | Datawrapper; Wilke cap. 22 | manual |
-| F3 | O texto ao redor cita o achado; a tabela prova. Nunca "veja a tabela abaixo" sem dizer o que ver. | Few cap. 16 | manual |
+| F1 | Numbered caption above the table ("Table 1. ...") stating what, where, and when. | Few ch. 9; Wilke ch. 22 | manual |
+| F2 | Data source and cutoff date in a note immediately below the table. | Datawrapper; Wilke ch. 22 | manual |
+| F3 | Surrounding prose states the finding; the table proves it. Never write "see the table below" without saying what to look for. | Few ch. 16 | manual |

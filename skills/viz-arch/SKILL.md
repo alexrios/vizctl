@@ -55,7 +55,7 @@ vizctl render-excalidraw diagram.excalidraw -o diagram.svg --preview-1x diagram-
 vizctl lint-excalidraw diagram.excalidraw [--strict] [--format text|json]
 ```
 
-Single-command D2 architecture lint, offline pure-Go `d2` render (embedded in-process with `tala` layout by default, plus `elk` and `dagre`), `leak-check`, and `<= 700 px` `1x` verification PNG (use `vizctl lint-d2` for lint-only validation of the heuristic D2 subset `D1, D2, D4..D7, D9` without requiring any template import or palette):
+Single-command D2 architecture lint, offline pure-Go `d2` render (embedded in-process with `tala` layout by default, plus `elk` and `dagre`), `leak-check`, and `<= 700 px` `1x` verification PNG (use `vizctl lint-d2` for lint-only validation of the heuristic D2 subset `D1, D2, D4..D7, D9` without requiring any template import or palette). Rule `D6` requires the literal English block key `legend:` even for non-English diagrams (using `legenda:` fails `D6` and cascades `D5`/`D9`):
 
 ```bash
 vizctl render-d2 diagram.d2 -o diagram.svg --preview-1x diagram-1x.png
@@ -79,6 +79,6 @@ vizctl leak-check [PATHS...] [--deny-list FILE] [--allow-host HOST ...]
 - `viz-table` handles non-topological comparison matrices and tabular data transformations.
 - `viz-chart` handles quantitative series, proportions, distributions, and metric timelines.
 - `d2-diagrams` implements D2 authoring and TALA positioning after D2 is selected; `vizctl render-d2` (`vizctl lint-d2`) combines lint, rendering, `1x` preview, and leak scanning in one call.
-- `draw-excalidraw` / `draw-excalidraw-pt-br` author native Excalidraw JSON v2 scenes rendered and verified via `vizctl render-excalidraw` (`vizctl lint-excalidraw`).
+- `draw-excalidraw` authors native Excalidraw JSON v2 scenes rendered and verified via `vizctl render-excalidraw` (`vizctl lint-excalidraw`).
 - `pele` implements application lifecycle and theming after that Mermaid renderer is selected.
 - Document, slide, canvas, or PR/MR workflows supply their own packaging and publishing steps.

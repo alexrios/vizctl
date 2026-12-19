@@ -5,85 +5,63 @@ description: Build data tables (markdown for vault, GitLab and Google Docs; HTML
 
 # viz-table
 
-Produza tabelas que respondem a uma pergunta do leitor, com números alinhados, unidade no
-header, sem grade e sem célula vazia, e prove isso com `vizctl lint-table` antes de entregar.
+Produce tables that answer a specific reader question, with right-aligned numbers, units in headers, no gridlines, and no empty cells, and verify them with `vizctl lint-table` before delivery.
 
-## Quando é tabela, quando não é
+Write all table headers, captions, and notes in the language of the user's request.
 
-Use tabela quando o leitor precisa de valores exatos, vai comparar itens um a um ou
-consultar um valor específico [Few cap. 3]. Use gráfico (skill `viz-chart`) quando a mensagem
-é tendência, forma ou distribuição. Dois cortes rápidos:
+## Table vs. chart
 
-- Até 3 números: escreva na frase, sem tabela (heurística) [Few cap. 3].
-- Mais de cerca de 30 linhas sem ordenação que ajude: vire gráfico ou divida em tabelas
-  menores por grupo (heurística) [Few cap. 9; Datawrapper].
+Use a table when the reader needs exact values, compares items one-to-one, or looks up a specific value [Few ch. 3]. Use a chart (skill `viz-chart`) when the message is trend, shape, or distribution. Two quick cutoffs:
 
-## Formato por destino
+- Up to 3 numbers: write them in prose, without a table (heuristic) [Few ch. 3].
+- More than about 30 rows with no useful sort order: convert to a chart or split into smaller tables by group (heuristic) [Few ch. 9; Datawrapper].
 
-Markdown é o padrão. HTML só quando o destino é um artifact.
+## Format by destination
 
-| Destino | Formato | Como |
+Markdown is the default. Use HTML only when the destination is an artifact.
+
+| Destination | Format | How |
 |---|---|---|
-| Google Docs / Slides | Markdown | exportador aplica o perfil ativo no post-pass |
-| Obsidian / GitLab | Markdown | renderizam `---:` nativamente |
-| Artifact HTML | `<table class="viz">` com o CSS de `references/html-css.md` | `class="num"` em todo `<td>` numérico; dark via `prefers-color-scheme` |
+| Google Docs / Slides | Markdown | exporter applies the active token profile in the post-pass |
+| Obsidian / GitLab | Markdown | render `---:` natively |
+| HTML Artifact | `<table class="viz">` with CSS from `references/html-css.md` | `class="num"` on every numeric `<td>`; dark mode via `prefers-color-scheme` |
 
-Pergunte o destino quando não for óbvio pelo contexto (arquivo aberto, pedido explícito,
-skill que chamou esta).
+Ask for the destination when it is not obvious from context (open file, explicit request, or calling skill).
 
-## Procedimento
+## Procedure
 
-1. Escreva a pergunta do leitor em uma frase ("qual serviço tem o pior p95?") e ordene as
-   linhas por ela: por valor para ranking, alfabética para consulta, temporal para evolução
-   [Schwabish G9; Few cap. 9]. Toda coluna que não ajuda a responder sai.
-2. Defina as colunas: até 7, primeira coluna é o identificador em texto, cada coluna
-   numérica leva unidade e escala no header, `(ms)`, `(R$ mil)`, `(%)`, `(un)`
-   [Schwabish G7; Few cap. 9]. Fixe uma precisão por coluna e use a menor que responde
-   à pergunta [Schwabish G5].
-3. Escolha o formato pela tabela de destinos acima. Em markdown, alinhe números com `---:`
-   e texto com `---`. Em HTML, copie o snippet de `references/html-css.md` e troque só o
-   conteúdo.
-4. Escreva a tabela com legenda numerada antes ("Tabela 1. O quê, onde, quando.") e nota
-   de fonte depois. Vírgula decimal, ponto de milhar. Diferencie `n/d` (dado não coletado)
-   de `n/a` (não aplicável, ex.: 0 incidentes) [Datawrapper], mantendo a proibição de
-   em-dash/en-dash (`T7`). Linha Total, se houver, é a última e em negrito [Few cap. 9]:
-   **nunca** agregue colunas de percentil (`p50`, `p95`, `p99`) por soma ou média ponderada
-   (use `n/a` ou o percentil global medido, `T13`) e confira somas aditivas (`T14`).
-5. Rode o lint até exit 0:
+1. Write the reader's question in one sentence (for example, "which service has the worst p95?") and sort rows to answer it: by value for ranking, alphabetical for lookup, chronological for trends [Schwabish G9; Few ch. 9]. Drop any column that does not help answer it.
+2. Define the columns: up to 7, first column is the text identifier, and each numeric column puts its unit and scale in the header, such as `(ms)`, `(R$ mil)` / `($K)`, `(%)`, or `(count)` / `(un)` [Schwabish G7; Few ch. 9]. Fix one precision per column and use the lowest precision that answers the question [Schwabish G5].
+3. Pick the format from the destination table above. In Markdown, align numbers with `---:` and text with `---`. In HTML, copy the snippet from `references/html-css.md` and replace only the content.
+4. Write the table with a numbered caption above ("Table 1. What, where, when.") and a source note below. Distinguish `n/d` (data not collected) from `n/a` (not applicable, e.g., 0 incidents) [Datawrapper], while honoring the ban on em-dashes and en-dashes (`T7`). If there is a Total row, put it last and bold it [Few ch. 9]: **never** aggregate percentile columns (`p50`, `p95`, `p99`) by sum or weighted average (use `n/a` or the measured global percentile, `T13`), and verify additive sums (`T14`).
+5. Run the linter until exit 0:
 
    ```bash
-   vizctl lint-table tabela.md
-   vizctl lint-table tabela.html
-   vizctl lint-table tabela.md --max-cols 9 --locale en --format json
+   vizctl lint-table table.md
+   vizctl lint-table table.html
+   vizctl lint-table table.md --max-cols 9 --locale en --format json
    ```
 
-   O lint detecta markdown ou HTML pelo conteúdo, imprime `OK Tx` ou `FALHA Tx: motivo
-   [fonte]` (ou JSON com `--format json`) e sai com 1 em qualquer falha. Corrija a tabela, nunca o lint. Só relaxe
-   `--max-cols` quando o leitor pediu a tabela larga e sabe o custo.
+   The linter detects Markdown or HTML from content, prints `OK Tx` or `FALHA Tx: motivo [fonte]` (or JSON with `--format json`), and exits 1 on any failure. Fix the table, never the linter. Relax `--max-cols` only when the reader explicitly asked for a wide table and understands the tradeoff.
 
-## Checklist antes de entregar
+### Localization note (PT-BR)
 
-Regras que o lint não vê (as demais estão em `references/regras.md` com `lint: Tx`):
+For Portuguese tables, run `--locale pt` (the linter default): use a decimal comma and thousands dot (e.g., `1.240,5`), currency units like `(R$ mil)`, range word `"a"` instead of en-dash/em-dash (`10 a 20`), and distinguish `n/d` (not collected) from `n/a` (not applicable). Use `--locale en` only when the entire document is in English.
 
-- A tabela responde à pergunta escrita no passo 1 e as linhas estão na ordem dessa
-  pergunta [Schwabish G9].
-- Números à direita, texto à esquerda, header alinhado como o conteúdo [Schwabish G3, G4;
-  Bringhurst 3.2].
-- Algarismos tabulares no HTML (`tabular-nums`) [Butterick]; em markdown o destino cuida.
-- Sem regras verticais, sem grade, sem zebra. Regras horizontais só sob o header, sobre o
-  total e no fim [Schwabish G2; Tufte Envisioning cap. 3]. Em markdown isso é dado pelo
-  renderizador; não tente simular com caracteres.
-- Grupos de linhas separados por espaço, não por linha [Tufte Envisioning cap. 3].
-- Destaque só com cor de estado do perfil (`#166534`, `#854D0E`, `#991B1B`), um por tabela,
-  e só quando o valor tem semântica de estado [Schwabish G8]. Em células HTML destacadas,
-  inclua **redundância não cromática** (negrito + nota de limiar, ex.: `> 20%`). Nenhum emoji, ícone decorativo
-  ou seta em célula; sparkline ou mini barra só quando a pergunta é tendência ou ranking
-  dentro da tabela [Schwabish G10; Few cap. 9].
-- Sem em-dash nem en-dash em lugar nenhum: faixas com "a", dado não coletado com `n/d` e
-  não aplicável com `n/a`. Convenção deste projeto; Butterick recomenda en-dash em faixas e esta skill diverge dele de propósito.
-- O texto ao redor diz o que ver na tabela; a tabela prova [Few cap. 16].
+## Pre-delivery checklist
 
-## Exemplo mínimo (markdown, passa no lint)
+Rules the linter cannot check (the rest are listed in `references/regras.md` with `lint: Tx`):
+
+- The table answers the question written in step 1 and rows follow the order that question implies [Schwabish G9].
+- Numbers right-aligned, text left-aligned, headers aligned to match column content [Schwabish G3, G4; Bringhurst 3.2].
+- Tabular figures in HTML (`tabular-nums`) [Butterick]; in Markdown, the destination renderer handles it.
+- No vertical rules, no grid, no zebra striping. Horizontal rules only under the header, above the total, and at the bottom [Schwabish G2; Tufte Envisioning ch. 3]. In Markdown the renderer provides this; do not simulate rules with characters.
+- Row groups separated by whitespace, not lines [Tufte Envisioning ch. 3].
+- Highlight only with profile status colors (`#166534`, `#854D0E`, `#991B1B`), one per table, and only when the value carries status semantics [Schwabish G8]. On highlighted HTML cells, include **non-chromatic redundancy** (bold + threshold note, e.g., `> 20%`). No emojis, decorative icons, or arrows in cells; sparklines or mini bars only when the question is trend or ranking inside the table [Schwabish G10; Few ch. 9].
+- No em-dashes or en-dashes anywhere: write ranges with `"a"` (PT-BR) or `"to"` (EN), not-collected data with `n/d`, and not-applicable with `n/a`. This is a project convention; Butterick recommends en-dashes for ranges and this skill intentionally diverges.
+- Surrounding prose states what to see in the table; the table proves it [Few ch. 16].
+
+## Minimal example (Markdown, `--locale pt`, passes lint)
 
 ```markdown
 Tabela 1. Latência por serviço, produção, agosto de 2026.
@@ -98,35 +76,25 @@ Tabela 1. Latência por serviço, produção, agosto de 2026.
 Fonte: Datadog APM, corte em 31/08/2026. Percentis não são aditivos nem ponderáveis por média; `n/a` indica ausência de percentil global medido.
 ```
 
-Falhas típicas que o lint devolve: `T1` coluna numérica com `---` em vez de `---:`; `T2`
-header sem unidade; `T3` mais de 7 colunas; `T4` `385` e `610,2` na mesma coluna; `T5`
-célula vazia; `T8` `385.0` em documento pt-BR; `T13` percentil agregado em linha Total;
-`T14` soma da linha Total divergindo das linhas acima.
+Typical lint failures: `T1` numeric column using `---` instead of `---:`; `T2` header missing unit; `T3` more than 7 columns; `T4` `385` and `610,2` in the same column; `T5` empty cell; `T8` `385.0` in a PT-BR (`--locale pt`) document; `T13` aggregated percentile in a Total row; `T14` Total row sum diverging from preceding rows.
 
-## Matriz comparativa (células de texto)
+## Comparison matrix (text cells)
 
-Quando a tabela compara opções por critérios (ferramenta A versus B, "tabela comparativa"),
-as regras de número não se aplicam, mas o resto vale:
+When a table compares options against criteria (tool A vs. B, "tabela comparativa"), numeric rules do not apply, but everything else holds:
 
-- Critérios nas linhas, opções nas colunas; a primeira coluna é o critério em texto.
-- Célula com palavra ou frase curta ("sim", "não", "parcial: só leitura"), nunca emoji,
-  check ou traço [Few cap. 9]. Ausência de informação é `n/d`.
-- Uma coluna "Decisão" ou "Recomendação" só se a tabela sustenta a decisão; senão a
-  decisão vai no texto e a tabela prova.
-- O lint roda igual e cobre T3, T5 e T7; alinhamento e precisão ficam de fora porque não
-  há coluna numérica.
+- Criteria in rows, options in columns; the first column is the text criterion.
+- Cell holds a short word or phrase (`"yes"`, `"no"`, `"partial: read-only"`), never emojis, checkmarks, or dashes [Few ch. 9]. Missing information is `n/d`.
+- Include a "Decision" or "Recommendation" column only if the table itself supports the decision; otherwise put the decision in prose and let the table prove it.
+- The linter still runs and checks `T3`, `T5`, and `T7`; alignment and precision are skipped because there are no numeric columns.
 
 ## Tokens
 
-`vizctl tokens --scope table` lê `$XDG_CONFIG_HOME/vizctl/tokens.json` ou
-`~/.config/vizctl/tokens.json` (ou `$VIZCTL_TOKENS_FILE` / `--profile`) com fallback
-para o perfil neutro embutido no `vizctl` (`internal/tokens/default_tokens.json`).
-Valores escuros seguem `table_dark` do perfil ativo.
+`vizctl tokens --scope table` reads `$XDG_CONFIG_HOME/vizctl/tokens.json` or `~/.config/vizctl/tokens.json` (or `$VIZCTL_TOKENS_FILE` / `--profile`), falling back to the neutral profile embedded in `vizctl` (`internal/tokens/default_tokens.json`). Dark-mode values come from `table_dark` in the active profile.
 
-## Referências
+## References
 
-- `references/regras.md`: regras A1 a F3 com fonte e `lint: Tx` ou `manual`.
-- `references/html-css.md`: snippet `<table class="viz">` com CSS light e dark.
-- `references/bibliografia.md`: obras e o que cada uma contribuiu.
-- `vizctl lint-table`: T1 a T8 e T13 a T14 para markdown e HTML, T9 a T12 só HTML.
-- `vizctl tokens --scope table`: tokens de tabela do perfil ativo (`~/.config/vizctl/tokens.json` ou default neutro).
+- `references/regras.md`: rules `A1` to `F3` with source and `lint: Tx` or `manual`.
+- `references/html-css.md`: `<table class="viz">` snippet with light and dark CSS.
+- `references/bibliografia.md`: sources and what each contributed.
+- `vizctl lint-table`: `T1` to `T8` and `T13` to `T14` for Markdown and HTML; `T9` to `T12` for HTML only.
+- `vizctl tokens --scope table`: table tokens from the active profile (`~/.config/vizctl/tokens.json` or neutral default).

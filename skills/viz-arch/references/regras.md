@@ -56,7 +56,7 @@ These checks guide judgment across diagram formats. The optional D2 linter autom
 | D2: missing `direction:` | Failure |
 | D4: unlabeled relationship | Failure |
 | D5: more than 20 nodes | Readability warning |
-| D6: multiple named classes without a legend | Failure |
+| D6: multiple named classes without a legend (requires the literal English block key `legend:`, even in non-English diagrams; e.g. `legenda:` fails D6 and cascades D5/D9) | Failure |
 | D7: incompatible recognized C4 class levels or unscoped components | Failure |
 | D9: recognized container or data store without technology in its label | Warning |
 

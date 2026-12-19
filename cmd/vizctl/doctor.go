@@ -65,7 +65,7 @@ func checkSkills(w io.Writer) {
 	if err != nil || home == "" {
 		return
 	}
-	skills := []string{"viz-arch", "viz-chart", "viz-table", "draw-excalidraw", "draw-excalidraw-pt-br"}
+	skills := []string{"viz-arch", "viz-chart", "viz-table", "draw-excalidraw"}
 	for _, s := range skills {
 		p := filepath.Join(home, ".agents", "skills", s)
 		if info, err := os.Lstat(p); err == nil {

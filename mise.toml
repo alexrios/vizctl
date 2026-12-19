@@ -36,7 +36,7 @@ echo "Installed $HOME/.local/bin/vizctl -> $PWD/bin/vizctl"
 description = "Symlink skills/ into ~/.agents, ~/.claude, and ~/.gemini"
 run = '''
 mkdir -p "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.gemini/config/skills"
-for s in viz-arch viz-chart viz-table draw-excalidraw draw-excalidraw-pt-br; do
+for s in viz-arch viz-chart viz-table draw-excalidraw; do
   ln -sfn "$PWD/skills/$s" "$HOME/.agents/skills/$s"
 done
 for s in viz-arch viz-chart viz-table; do
@@ -44,7 +44,6 @@ for s in viz-arch viz-chart viz-table; do
 done
 ln -sfn "$HOME/.agents/skills/viz-arch" "$HOME/.gemini/config/skills/viz-arch"
 ln -sfn "$PWD/skills/draw-excalidraw" "$HOME/.gemini/config/skills/draw-excalidraw"
-ln -sfn "$PWD/skills/draw-excalidraw-pt-br" "$HOME/.gemini/config/skills/draw-excalidraw-pt-br"
 echo "Installed skills from $PWD/skills"
 '''
 

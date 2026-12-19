@@ -1,35 +1,36 @@
-# Paleta de gráficos (default acessível + perfil custom)
+# Chart palette (accessible default + custom profile)
 
-Derivada do perfil de tokens ativo (default neutro: primário `#0072B2`, ou perfil custom em `~/.config/vizctl/tokens.json`) e
-congelada só depois de `vizctl validate-palette` passar nos dois modos.
-Fonte única (SSOT): `internal/tokens/default_tokens.json` (`vizctl tokens`).
-`~/.config/vizctl/theme.json` (e eventual `.mplstyle` opcional no perfil do
-usuário/organização) copiam os mesmos hexes.
-Mudou um hex: rode o validador, cole o relatório novo aqui.
+Derived from the active token profile (neutral default: primary `#0072B2`, or a
+custom profile in `~/.config/vizctl/tokens.json`) and frozen only after
+`vizctl validate-palette` passes in both modes. Single source of truth (SSOT):
+`internal/tokens/default_tokens.json` (`vizctl tokens`).
+`~/.config/vizctl/theme.json` (and any optional `.mplstyle` in the user/org
+profile) mirror the same hex values. If you change a hex value, run the
+validator and paste the new report here.
 
-## Superfícies
+## Surfaces
 
-| Modo | Superfície | Texto | Texto secundário | Linhas e grade |
+| Mode | Surface | Text | Secondary text | Lines and grid |
 |---|---|---|---|---|
 | light | `#FFFFFF` | `#1F2937` | `#4B5563` | `#E5E7EB` |
 | dark | `#0F172A` | `#F8FAFC` | `#CBD5E1` | `#334155` |
 
-## CATEGORICA (identidade, até 6 séries, ordem fixa)
+## CATEGORICAL (identity, up to 6 series, fixed order)
 
-| Slot | Matiz | Hex |
+| Slot | Hue | Hex |
 |---|---|---|
-| 1 | azul | `#0072B2` |
-| 2 | laranja | `#D55E00` |
-| 3 | verde-água | `#009E73` |
+| 1 | blue | `#0072B2` |
+| 2 | orange | `#D55E00` |
+| 3 | teal | `#009E73` |
 | 4 | magenta | `#C026D3` |
-| 5 | âmbar | `#A16207` |
-| 6 | ciano | `#0284C7` |
+| 5 | amber | `#A16207` |
+| 6 | cyan | `#0284C7` |
 
-Um único conjunto serve aos dois modos: todos os hexes ficam na interseção das
-bandas light (L OKLCH 0,43 a 0,77) e dark (0,48 a 0,67). A ordem é o mecanismo
-de segurança para daltonismo: atribuir em sequência, nunca ciclar, nunca
-reordenar por valor. A 7ª série vira "Outros" ou small multiples. Scatter,
-bolhas e mapas usam só os 3 primeiros slots (`--pairs all`).
+One set serves both modes: every hex falls inside the intersection of the light
+(OKLCH L 0.43 to 0.77) and dark (0.48 to 0.67) lightness bands. Order is the
+color-vision-deficiency safety mechanism: assign in sequence, never cycle, and
+never reorder by value. A 7th series becomes "Other" or small multiples. Scatter
+plots, bubble charts, and maps use only the first 3 slots (`--pairs all`).
 
 ```
 Paleta (light, superfície #FFFFFF, categórica, pares adjacent): 6 cores
@@ -48,22 +49,23 @@ Paleta (dark, superfície #0F172A, categórica, pares adjacent): 6 cores
   -> OK
 ```
 
-## SEQUENCIAL (magnitude contínua)
+## SEQUENTIAL (continuous magnitude)
 
-Escala sequencial do perfil neutro (`default_tokens.json`): `#DBEAFE #BFDBFE #93C5FD #60A5FA #3B82F6 #2563EB #1D4ED8`.
-Use em heatmap, coroplético e qualquer escala contínua; o extremo claro pode
-recuar até a superfície porque significa "perto de zero". Em dark, inverta a
-direção (claro = maior) para o valor alto continuar sendo o mais visível.
+Sequential scale of the neutral profile (`default_tokens.json`):
+`#DBEAFE #BFDBFE #93C5FD #60A5FA #3B82F6 #2563EB #1D4ED8`. Use for heatmaps,
+choropleths, and any continuous scale; the light end may recede toward the
+surface because it represents "near zero". In dark mode, reverse the direction
+(lighter = higher) so the highest value remains the most visible.
 
-Quando a rampa vira marcas discretas, recorte os extremos conforme a seção
-ORDINAL abaixo e valide com `--ordinal`.
+When the ramp becomes discrete marks, trim the ends per the `ORDINAL` section
+below and validate with `--ordinal`.
 
-## ORDINAL (categorias ordenadas como marcas discretas)
+## ORDINAL (ordered categories as discrete marks)
 
-Funil, faixas, tiers: uma rampa recortada por modo para o extremo mais próximo
-da superfície manter >= 2:1.
+Funnels, bands, tiers: one trimmed ramp per mode so the end closest to the
+surface maintains >= 2:1 contrast.
 
-| Modo | Hexes |
+| Mode | Hexes |
 |---|---|
 | light | `#60A5FA #3B82F6 #2563EB #1E40AF #172554` |
 | dark | `#DBEAFE #93C5FD #60A5FA #3B82F6 #2563EB` |
@@ -83,47 +85,49 @@ Paleta (dark, superfície #0F172A, rampa ordinal): 5 cores
   -> OK
 ```
 
-> **Nota de divergência conhecida:** os valores atualmente embutidos em
-> `internal/tokens/default_tokens.json` e `default_theme.json` /
-> `default_theme_dark.json` (`["#60A5FA", "#3B82F6", "#2563EB", "#1D4ED8", "#1E40AF"]`
-> em light e `["#DBEAFE", "#BFDBFE", "#93C5FD", "#60A5FA", "#3B82F6"]` em dark)
-> **divergem** das rampas aprovadas acima e falham em `Delta L adjacente` no
+> **Known divergence note:** the values currently embedded in
+> `internal/tokens/default_tokens.json` and `default_theme.json` /
+> `default_theme_dark.json`
+> (`["#60A5FA", "#3B82F6", "#2563EB", "#1D4ED8", "#1E40AF"]` in light and
+> `["#DBEAFE", "#BFDBFE", "#93C5FD", "#60A5FA", "#3B82F6"]` in dark) **diverge**
+> from the approved ramps above and fail `"Delta L adjacente"` in
 > `vizctl validate-palette --ordinal --format json` (`#2563EB` vs `#1D4ED8`:
-> `0.058 < 0.06` em light; `#DBEAFE` vs `#BFDBFE`: `0.05 < 0.06` em dark).
+> `0.058 < 0.06` light; `#DBEAFE` vs `#BFDBFE`: `0.05 < 0.06` dark).
 
-Mais de 5 níveis ordinais: agrupe. A rampa não cresce.
+More than 5 ordinal levels: group them. Do not extend the ramp.
 
-## DIVERGENTE (polaridade)
+## DIVERGING (polarity)
 
-Polo quente `#D55E00` (slot 2), polo frio `#0072B2` (slot 1), neutro sem matiz.
-Meios-termos interpolados em OKLab a 50% entre polo e neutro.
+Warm pole `#D55E00` (slot 2), cool pole `#0072B2` (slot 1), hue-free neutral
+center. Midpoints are interpolated in OKLab at 50% between each pole and the
+neutral.
 
-| Modo | Hexes (quente para frio) |
+| Mode | Hexes (warm to cool) |
 |---|---|
 | light | `#D55E00 #EBB194 #E5E7EB #8BB8D9 #0072B2` |
 | dark | `#D55E00 #9E5C3E #475569 #3B6E94 #0072B2` |
 
-O neutro é sempre o zero ou a meta; nunca coloque um matiz no meio. Mesmo
-número de degraus por braço.
+The neutral is always zero or the target; never put a hue in the middle. Keep
+the same number of steps on each arm.
 
-## ESTADO (reservadas, nunca série)
+## STATE (reserved, never a data series)
 
-| Papel | Hex | Uso |
+| Role | Hex | Use |
 |---|---|---|
-| sucesso | `#166534` | meta atingida, saudável |
-| alerta | `#854D0E` | degradação, atenção |
-| erro | `#991B1B` | falha, incidente |
+| success | `#166534` | target met, healthy |
+| warning | `#854D0E` | degradation, caution |
+| error | `#991B1B` | failure, incident |
 
-Uma série que significa bom ou ruim (taxa de erro, SLO) veste estado; uma série
-que é só "a 4ª" veste CATEGORICA; nunca as duas no mesmo gráfico. Estado sempre
-vem com rótulo ou ícone, nunca cor sozinha.
+A series that encodes good or bad (error rate, SLO) uses `STATE`; a series that
+is simply "the 4th series" uses `CATEGORICAL`; never mix both in the same chart.
+Always pair state colors with a label or icon, never color alone.
 
-## ENFASE
+## EMPHASIS
 
-Uma série no primário `#0072B2`, o resto em `#CBD5E1` (light) ou `#334155`
-(dark). Costuma ser a resposta honesta para "deixa esse gráfico mais claro".
+One series in primary `#0072B2`, the rest in `#CBD5E1` (light) or `#334155`
+(dark). This is usually the honest answer to "make this chart clearer".
 
-## Rodar o validador
+## Run the validator
 
 ```bash
 vizctl validate-palette "#0072B2,#D55E00,#009E73,#C026D3,#A16207,#0284C7" --mode light [--format text|json]
@@ -131,9 +135,9 @@ vizctl validate-palette "#0072B2,#D55E00,#009E73,#C026D3,#A16207,#0284C7" --mode
 vizctl validate-palette "#60A5FA,#3B82F6,#2563EB,#1E40AF,#172554" --ordinal [--format text|json]
 ```
 
-Limiares: L (luminosidade OKLCH) 0,43 a 0,77 light e 0,48 a 0,67 dark; croma
->= 0,10; dE (distância de cor delta E) adjacente sob protanopia e deuteranopia
-(Machado 2009) >= 8, entre 6 e 8 é WARN e exige rótulo direto; dE visão normal
->= 15; contraste >= 3:1 (WARN abaixo, exige rótulo). `--ordinal`: L monótona,
-delta L >= 0,06, extremo claro >= 2:1, matiz único. `--tritan` adiciona
-simulação de tritanopia.
+Thresholds: OKLCH lightness `L` 0.43 to 0.77 light and 0.48 to 0.67 dark; chroma
+>= 0.10; adjacent delta E (`dE`) under protanopia and deuteranopia (Machado
+2009) >= 8.0 (6.0 to 8.0 is WARN and requires direct labels); normal-vision
+`dE` >= 15.0; contrast >= 3.0:1 (WARN below, requires labels). `--ordinal`:
+monotonic `L`, delta `L` >= 0.06, light end >= 2.0:1, single hue. `--tritan`
+adds tritanopia simulation.

@@ -1,120 +1,128 @@
-# Regras R1 a R25
+# Rules R1 to R25
 
-Cada regra cita a fonte e diz se o `vizctl lint-chart` confere (`lint: Lx`)
-ou se é julgamento (`manual`). Falha de lint bloqueia o render; regra manual
-entra na leitura do PNG antes de entregar.
+Each rule cites its source and states whether `vizctl lint-chart` checks it
+(`lint: Lx`) or whether it is manual judgment (`manual`). Lint failures block
+rendering; manual rules are checked when inspecting the PNG before delivery.
 
-Limiares numéricos marcados como `heurística` são escolha desta skill, não
-número dos autores.
+Numeric thresholds marked `heuristic` are choices made by this skill, not
+numbers from the cited authors.
 
-## Integridade
+## Integrity
 
-- R1. Barras e áreas partem do zero; o comprimento é a codificação e um eixo
-  recortado mente. [Tufte VDQI cap. 2; Wilke cap. 17] lint: L3
-- R2. Um único eixo y. Duas medidas de escala diferente viram dois gráficos ou
-  índice comum. [Few cap. 12; Wilke cap. 21] lint: L2
-- R3. Sem 3D, sombra, gradiente ou perspectiva: distorcem comprimento e área.
-  [Tufte VDQI cap. 5; Few cap. 14; Wilke cap. 26] manual
-- R4. Fator de mentira igual a 1: a variação visual é proporcional à variação
-  nos dados. Áreas e bolhas codificam por área, não por raio. [Tufte VDQI
-  cap. 2; Wilke cap. 17] manual
-- R5. Eixo de tempo linear e contínuo, sem pular períodos vazios. Dê folga
-  no domínio X para que ticks e pontos das extremidades não fiquem cortados ou
-  apertados. [Wilke cap. 13] manual
-- R6. Fonte e data dos dados no `subtitle`. [Wilke cap. 22; Few cap. 12] manual
+- R1. Bars and areas start at zero; length is the encoding, and a truncated
+  axis lies. [Tufte VDQI ch. 2; Wilke ch. 17] lint: L3
+- R2. Single y-axis. Two measures with different scales become two charts or a
+  common index. [Few ch. 12; Wilke ch. 21] lint: L2
+- R3. No 3D, shadows, gradients, or perspective: they distort length and area.
+  [Tufte VDQI ch. 5; Few ch. 14; Wilke ch. 26] manual
+- R4. Lie factor equal to 1: visual variation is proportional to data
+  variation. Areas and bubbles encode by area, not radius. [Tufte VDQI ch. 2;
+  Wilke ch. 17] manual
+- R5. Linear, continuous time axis without skipping empty periods. Add padding
+  to the X domain so boundary ticks and points are not clipped or cramped.
+  [Wilke ch. 13] manual
+- R6. Source and date of the data in `subtitle`. [Wilke ch. 22; Few ch. 12]
+  manual
 
 ## Data-ink
 
-- R7. Sem grade vertical; grade horizontal só se o leitor precisa ler valores,
-  em `#E5E7EB` tracejado (`default_theme.json`). Evite grade horizontal redundante atrás de barras
-  horizontais com rótulos diretos. O tema já faz isso; não reative `axisX.grid`.
-  [Tufte VDQI cap. 4; Few cap. 11; Wilke cap. 23] manual
-- R8. Sem moldura nem borda em volta do gráfico (`view.stroke: "transparent"` no tema).
-  [Tufte VDQI cap. 4; Wilke cap. 23] manual
-- R9. Sem rótulo de valor em toda marca; rótulo direto só no ponto que sustenta
-  o título. [Knaflic cap. 3 e 4; Wilke cap. 20] manual
-- R10. Legenda só com 2 ou mais séries; com 1 série o título nomeia. Prefira
-  rótulo direto no fim da linha ou dentro da fatia (nunca dependa só de cor +
-  legenda externa em séries múltiplas ou `arc`). [Wilke cap. 20; Knaflic cap. 3]
-  lint: L7, L12 (aviso)
-- R11. Rótulos de eixo em `#4B5563` e ticks em `#CBD5E1` (`default_theme.json`); nada de eixo mais escuro que o
-  dado. [Tufte VDQI cap. 4; Few cap. 11] manual
-
-## Codificação
-
-- R12. Eficácia dos canais: posição em eixo comum > comprimento > ângulo > área
-  > cor. Use o canal mais eficaz que a forma permitir. [Munzner cap. 5;
-  Bertin] manual
-- R13. Cor nominal até 6 valores, sempre da CATEGORICA em ordem fixa. Sem
-  `scale.scheme` fora do tema. O limite de 6 é heurística desta skill, alinhada
-  ao "poucas categorias" dos autores. [Munzner cap. 10; Wilke cap. 19] lint: L4
-- R14. Cor quantitativa usa a rampa do tema, um matiz, claro para escuro. Sem
-  arco-íris. [Wilke cap. 4 e 19; Munzner cap. 10] lint: L8
-- R15. Divergente só com zero ou meta significativa, neutro sem matiz no
-  centro. [Wilke cap. 4; Munzner cap. 10] manual
-- R16. Cores de estado (`#166534`, `#854D0E`, `#991B1B`) só para significado de
-  estado, com rótulo; nunca como série. [Wilke cap. 19; convenção perfil de tokens]
+- R7. No vertical gridlines; horizontal gridlines only if the reader needs to
+  read values, in dashed `#E5E7EB` (`default_theme.json`). Avoid redundant
+  horizontal gridlines behind horizontal bars that have direct labels. The theme
+  already enforces this; do not re-enable `axisX.grid`. [Tufte VDQI ch. 4; Few
+  ch. 11; Wilke ch. 23] manual
+- R8. No outer frame or border around the chart (`view.stroke: "transparent"` in
+  the theme). [Tufte VDQI ch. 4; Wilke ch. 23] manual
+- R9. Do not put a value label on every mark; label directly only the point(s)
+  that support the title. [Knaflic ch. 3 and 4; Wilke ch. 20] manual
+- R10. Legend only with 2 or more series; with 1 series, the title names it.
+  Prefer direct labels at the end of the line or inside the slice (never rely
+  solely on color plus an external legend for multi-series charts or `arc`).
+  [Wilke ch. 20; Knaflic ch. 3] lint: L7, L12 (warning / `"aviso"`)
+- R11. Axis labels in `#4B5563` and ticks in `#CBD5E1` (`default_theme.json`);
+  never make an axis darker than the data. [Tufte VDQI ch. 4; Few ch. 11]
   manual
-- R17. Pizza ou donut só com até 3 fatias e diferença visível; senão barras.
-  O limite de 3 é heurística. [Few cap. 14; Wilke cap. 10] lint: L6
-- R18. Ênfase por contraste: uma série no primário, o resto em `ENFASE`. Não
-  destaque duas coisas. [Knaflic cap. 4] manual
-- R19. Identidade nunca só por cor: rótulo direto, forma ou textura acompanham
-  em linhas multi-série, `arc`/pizza ou quando há 4 ou mais séries. [Wilke cap. 20;
-  Munzner cap. 10] lint: L12 (aviso)
 
-## Texto
+## Encoding
 
-- R20. Título declarativo: afirma o achado em uma frase, com verbo. Nunca o nome
-  do campo nem "X por Y". Em *scatter*, títulos que afirmam tendência ou
-  correlação pedem linha de regressão e outliers rotulados. [Knaflic cap. 1 e 7;
-  Wilke cap. 29] lint: L1, L11 (aviso)
-- R21. Unidade no título do eixo quantitativo usando tokens reconhecidos pelo
-  `speclint` (`ms`, `s`, `min`, `h`, `dia`, `dias`, `meses`, `un`), substrings
-  (`%`, `R$`, `(`, `/`) ou `format` aplicado; para `mil`, escreva entre
-  parênteses `(mil)`. Toda unidade monetária prometida no `subtitle` (ex.: `R$ mi`)
-  deve aparecer nos valores ou eixos renderizados. [Few cap. 12; Wilke cap. 22]
-  lint: L5, L10 (aviso)
-- R22. Números em pt-BR: vírgula decimal, ponto de milhar, `R$` antes do valor,
-  meses abreviados em minúsculas. O render injeta o locale. [Few cap. 9;
-  convenção do projeto] manual
-- R23. Rótulos horizontais; eixo x com rótulos longos vira gráfico horizontal.
-  Mantenha `labelAngle: 0` explícito quando necessário (`default_theme.json` não define `labelAngle`). [Few cap. 12; Wilke cap. 24] manual
+- R12. Channel effectiveness: position on a common scale > length > angle > area
+  > color. Use the most effective channel the chart form allows. [Munzner ch. 5;
+  Bertin] manual
+- R13. Nominal color up to 6 values, always from `CATEGORICAL` in fixed order.
+  No `scale.scheme` outside the theme. The limit of 6 is a heuristic of this
+  skill aligned with the authors' "few categories". [Munzner ch. 10; Wilke ch.
+  19] lint: L4
+- R14. Quantitative color uses the theme ramp, single hue, light to dark. No
+  rainbow scales. [Wilke ch. 4 and 19; Munzner ch. 10] lint: L8
+- R15. Diverging scale only with a meaningful zero or target and a hue-free
+  neutral center. [Wilke ch. 4; Munzner ch. 10] manual
+- R16. State colors (`#166534`, `#854D0E`, `#991B1B`) only for state semantics,
+  paired with a label; never as a data series. [Wilke ch. 19; token profile
+  convention] manual
+- R17. Pie or donut only with up to 3 slices and a clearly visible difference;
+  otherwise use bars. The limit of 3 is a heuristic. [Few ch. 14; Wilke ch. 10]
+  lint: L6
+- R18. Emphasis through contrast: one series in primary, the rest in `EMPHASIS`.
+  Do not highlight two things. [Knaflic ch. 4] manual
+- R19. Never encode identity by color alone: pair with direct labels, shape, or
+  texture in multi-series lines, `arc`/pie charts, or 4+ series. [Wilke ch. 20;
+  Munzner ch. 10] lint: L12 (warning)
 
-## Composição e gramática
+## Text
 
-- R24. Small multiples partilham escala e ordem; um painel por categoria, mesma
-  forma. [Tufte VDQI cap. 8; Tufte Envisioning cap. 4; Wilke cap. 21] manual
-- R25. Uma spec segue a gramática: dados, transformação, escala, marca,
-  codificação e guias, nessa ordem de decisão. Cor não entra na marca quando o
-  `config` do tema já a fornece pela escala. Exceção: estado e ênfase, que são
-  semânticos. [Wilkinson cap. 2; Munzner cap. 5] lint: L4 (aviso para `range`
-  inline)
+- R20. Declarative title: state the finding in one sentence with a verb. Never
+  use a field name or "X by Y". On scatter plots, titles claiming a trend or
+  correlation require a regression line and labeled outliers. [Knaflic ch. 1 and
+  7; Wilke ch. 29] lint: L1, L11 (warning)
+- R21. Unit in the quantitative axis title using tokens recognized by
+  `speclint.go` (`ms`, `s`, `min`, `h`, `dia`, `dias`, `meses`, `un`),
+  substrings (`%`, `R$`, `(`, `/`), or an applied `format`; for `mil`
+  (thousands), wrap it in parentheses `(mil)`. Any currency unit promised in
+  `subtitle` (e.g., `R$ mi`) must appear in the rendered values or axes. [Few
+  ch. 12; Wilke ch. 22] lint: L5, L10 (warning)
+- R22. Write all chart titles, labels, subtitles, and captions in the language
+  of the user's request. For PT-BR charts, use decimal comma, thousands dot,
+  `R$` before the value, and lowercase abbreviated months (`vizctl render-chart`
+  injects the offline PT-BR locale via `vego.PtBRFormat()` and
+  `vego.PtBRTimeFormat()`). [Few ch. 9; project convention] manual
+- R23. Horizontal labels; an x-axis with long labels becomes a horizontal chart.
+  Keep `labelAngle: 0` explicit when needed (`default_theme.json` does not set
+  `labelAngle`). [Few ch. 12; Wilke ch. 24] manual
 
-## Divergências deliberadas do cânone
+## Composition and grammar
 
-- O tema embutido (`default_theme.json`) usa ponta arredondada de 3 px nas barras
-  (`"cornerRadiusEnd": 3`). Pontos sobre linhas não vêm ligados por padrão
-  (`line` define apenas `color` e `strokeWidth: 2.2`; ative `"point": true` na
-  spec quando precisar). Tufte trataria como tinta não-dado [VDQI cap. 4]; Wilke
-  tolera marcas que ajudam a ler pontos discretos [cap. 13]. Escolha estética do
-  perfil de tokens, não regra dos autores.
-- Sem em-dash nem en-dash em título, subtítulo ou rótulo. Convenção deste
-  projeto para todo texto assinado, não regra tipográfica dos autores.
+- R24. Small multiples share scale and ordering; one panel per category, same
+  chart form. [Tufte VDQI ch. 8; Tufte Envisioning ch. 4; Wilke ch. 21] manual
+- R25. A spec follows the grammar of graphics: data, transform, scale, mark,
+  encoding, and guides, in that order of decision. Do not put color on the mark
+  when theme `config` already supplies it through the scale. Exception: semantic
+  state and emphasis. [Wilkinson ch. 2; Munzner ch. 5] lint: L4 (warning for
+  inline `range`)
 
-## Mapa lint para regra
+## Deliberate divergences from the canon
 
-| Lint | Regra | Severidade |
+- The embedded theme (`default_theme.json`) uses a 3 px rounded bar end
+  (`"cornerRadiusEnd": 3`). Line point markers are off by default (`line` sets
+  only `color` and `strokeWidth: 2.2`; enable `"point": true` in the spec when
+  needed). Tufte would treat rounded caps as non-data ink [VDQI ch. 4]; Wilke
+  tolerates markers that help read discrete points [ch. 13]. This is an
+  aesthetic choice of the token profile, not a rule from the authors.
+- No em-dashes or en-dashes in titles, subtitles, or labels. This is a project
+  convention for all authored text, not a typographic rule from the authors.
+
+## Lint-to-rule map
+
+| Lint | Rule | Severity |
 |---|---|---|
-| L1 | R20 | falha |
-| L2 | R2 | falha |
-| L3 | R1 | falha |
-| L4 | R13, R25 | falha (scheme, > 6 valores), aviso (range inline) |
-| L5 | R21 | aviso |
-| L6 | R17 | falha |
-| L7 | R10 | aviso |
-| L8 | R14 | falha |
-| L9 | `data.url` relativo | aviso (o render embute o arquivo) |
-| L10 | R21 | aviso (unidade monetária no `subtitle` ausente nos eixos/formatos/`text`) |
-| L11 | R20 | aviso (*scatter* com título de tendência/correlação sem regressão ou outliers rotulados) |
-| L12 | R10, R19 | aviso (linha multi-série nominal ou `arc` sem camada `text` de rótulos diretos) |
+| L1 | R20 | fail |
+| L2 | R2 | fail |
+| L3 | R1 | fail |
+| L4 | R13, R25 | fail (`scheme`, > 6 values), warning (inline `range`) |
+| L5 | R21 | warning |
+| L6 | R17 | fail |
+| L7 | R10 | warning |
+| L8 | R14 | fail |
+| L9 | relative `data.url` | warning (render embeds the file) |
+| L10 | R21 | warning (currency unit in `subtitle` missing from axes/formats/`text`) |
+| L11 | R20 | warning (scatter with trend/correlation title missing regression or labeled outliers) |
+| L12 | R10, R19 | warning (multi-series nominal line or `arc` missing direct-label `text` layer) |

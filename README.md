@@ -33,17 +33,17 @@ vizctl doctor            # check embedded engines, profiles, and ~/.agents/skill
 Paste this prompt into your coding agent for first-time setup:
 
 ```text
-Set up `vizctl` (`v0.7.0`, https://github.com/alexrios/vizctl) on this workstation for use with my diagram, chart, and table skills.
+Set up `vizctl` (`v0.7.1`, https://github.com/alexrios/vizctl) on this workstation for use with my diagram, chart, and table skills.
 
 1. Install the binary for this OS:
    - macOS (Homebrew Cask): `brew install alexrios/tap/vizctl`
    - Linux (or without Homebrew): download the matching archive from GitHub Releases or run `go install github.com/alexrios/vizctl/cmd/vizctl@latest` (requires Go 1.27+).
-2. Clone the repository at tag `v0.7.0` (detached HEAD is expected; upgrade later with `git fetch --tags && git checkout <new-tag>`):
-   - `git clone --branch v0.7.0 https://github.com/alexrios/vizctl.git ~/dev/vizctl`
+2. Clone the repository at tag `v0.7.1` (detached HEAD is expected; upgrade later with `git fetch --tags && git checkout <new-tag>`):
+   - `git clone --branch v0.7.1 https://github.com/alexrios/vizctl.git ~/dev/vizctl`
    - Run `mise run install-skills` inside `~/dev/vizctl` (links all 4 skills into `~/.agents/skills/`, 3 — `viz-arch`, `viz-chart`, `viz-table` — into `~/.claude/skills/`, and 2 — `viz-arch`, `draw-excalidraw` — into `~/.gemini/config/skills/`). Without `mise`, create those symlinks manually.
 3. Run `vizctl doctor` and report the status of embedded engines, profiles under `~/.config/vizctl/`, and the 4 symlinks under `~/.agents/skills/` (it checks `~/.agents/skills/` only, via `os.Lstat`, not `~/.claude/skills/` or `~/.gemini/config/skills/`).
 4. If I have an organization token/theme addon repo (`tokens.json`, `theme.json`, `theme-dark.json`), ask for its path before configuring `~/.config/vizctl/`. Otherwise keep the embedded neutral default profile (inspect with `vizctl tokens --format json`).
-5. Verify the setup by running `vizctl version` (expected: `0.7.0`) and `vizctl tokens --scope chart --format json`.
+5. Verify the setup by running `vizctl version` (expected: `0.7.1`) and `vizctl tokens --scope chart --format json`.
 ```
 
 ## Commands

@@ -33,17 +33,17 @@ vizctl doctor            # check embedded engines, profiles, and ~/.agents/skill
 Paste this prompt into your coding agent for first-time setup:
 
 ```text
-Set up `vizctl` (`v0.5.0`, https://github.com/alexrios/vizctl) on this workstation for use with my diagram, chart, and table skills.
+Set up `vizctl` (`v0.6.0`, https://github.com/alexrios/vizctl) on this workstation for use with my diagram, chart, and table skills.
 
 1. Install the binary for this OS:
    - macOS (Homebrew Cask): `brew install alexrios/tap/vizctl`
    - Linux (or without Homebrew): download the matching archive from GitHub Releases or run `go install github.com/alexrios/vizctl/cmd/vizctl@latest` (requires Go 1.27+).
-2. Clone the repository at tag `v0.5.0` (detached HEAD is expected; upgrade later with `git fetch --tags && git checkout <new-tag>`):
-   - `git clone --branch v0.5.0 https://github.com/alexrios/vizctl.git ~/dev/vizctl`
+2. Clone the repository at tag `v0.6.0` (detached HEAD is expected; upgrade later with `git fetch --tags && git checkout <new-tag>`):
+   - `git clone --branch v0.6.0 https://github.com/alexrios/vizctl.git ~/dev/vizctl`
    - Run `mise run install-skills` inside `~/dev/vizctl` (links all 5 skills into `~/.agents/skills/`, 3 — `viz-arch`, `viz-chart`, `viz-table` — into `~/.claude/skills/`, and 3 — `viz-arch`, `draw-excalidraw`, `draw-excalidraw-pt-br` — into `~/.gemini/config/skills/`). Without `mise`, create those symlinks manually.
 3. Run `vizctl doctor` and report the status of embedded engines, profiles under `~/.config/vizctl/`, and the 5 symlinks under `~/.agents/skills/` (it checks `~/.agents/skills/` only, via `os.Lstat`, not `~/.claude/skills/` or `~/.gemini/config/skills/`).
 4. If I have an organization token/theme addon repo (`tokens.json`, `theme.json`, `theme-dark.json`), ask for its path before configuring `~/.config/vizctl/`. Otherwise keep the embedded neutral default profile (inspect with `vizctl tokens --format json`).
-5. Verify the setup by running `vizctl version` (expected: `0.5.0`) and `vizctl tokens --scope chart --format json`.
+5. Verify the setup by running `vizctl version` (expected: `0.6.0`) and `vizctl tokens --scope chart --format json`.
 ```
 
 ## Commands
@@ -109,9 +109,19 @@ All images below use the embedded neutral default profile (no `~/.config/vizctl/
 
 | File | Env override | Used by |
 |---|---|---|
-| `tokens.json` | `VIZCTL_TOKENS_FILE` | `vizctl tokens` (`--profile` also supported), `vizctl doctor` |
-| `theme.json` | `VIZCTL_THEME_FILE` | `vizctl render-chart` (`--theme` also supported), `vizctl doctor` |
-| `theme-dark.json` | `VIZCTL_THEME_DARK_FILE` | `vizctl render-chart --dark`, `vizctl doctor` |
+| `tokens.json` | `VIZCTL_TOKENS_FILE` | `vizctl tokens` (`--profile NAME\|FILE`), `vizctl doctor` |
+| `theme.json` | `VIZCTL_THEME_FILE` | `vizctl render-chart` (`--profile NAME`, `--theme FILE`), `vizctl doctor` |
+| `theme-dark.json` | `VIZCTL_THEME_DARK_FILE` | `vizctl render-chart --dark` (`--profile NAME`), `vizctl doctor` |
+
+To keep multiple named profiles side by side (added in `v0.6.0`), place them under `~/.config/vizctl/profiles/<NAME>/{tokens,theme,theme-dark}.json` and select one via `--profile <NAME>` or `VIZCTL_PROFILE=<NAME>`. Pass `default` to force the embedded neutral profile even when root files exist:
+
+```sh
+vizctl tokens --profile default --format json
+vizctl render-chart chart.vl.json -o chart.svg --profile acme
+VIZCTL_PROFILE=acme vizctl doctor
+```
+
+Resolution order: explicit `VIZCTL_*_FILE` override → `--profile FILE` (when path exists, contains `/`, or ends in `.json`) → `--profile <NAME>` / `VIZCTL_PROFILE` → root `~/.config/vizctl/<file>` → embedded neutral default.
 
 Additional runtime environment variables:
 

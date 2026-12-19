@@ -25,18 +25,20 @@ func DefaultTokensJSON() []byte {
 	return bytes.Clone(defaultTokensJSON)
 }
 
-const usageText = `Usage: vizctl tokens [--scope all|chart|table] [--format table|json] [--profile FILE]
+const usageText = `Usage: vizctl tokens [--scope all|chart|table] [--format table|json] [--profile NAME|FILE]
 
 Inspect the active design-token profile. Resolution order:
-  1. --profile FILE
-  2. $VIZCTL_TOKENS_FILE
-  3. $XDG_CONFIG_HOME/vizctl/tokens.json (or ~/.config/vizctl/tokens.json)
-  4. embedded neutral default profile
+  1. --profile FILE (when path exists, contains '/', or ends in .json)
+  2. --profile NAME or $VIZCTL_PROFILE ('default' forces embedded neutral;
+     otherwise resolves <config>/profiles/<NAME>/tokens.json)
+  3. $VIZCTL_TOKENS_FILE
+  4. $XDG_CONFIG_HOME/vizctl/tokens.json (or ~/.config/vizctl/tokens.json)
+  5. embedded neutral default profile
 
 Flags:
   --scope <all|chart|table>   Filter displayed token groups (default: all)
   --format <table|json>       Output format (default: table)
-  --profile <FILE>            Explicit token profile JSON path
+  --profile <NAME|FILE>       Named profile (e.g. default, flipcars) or JSON path
   -h, --help                  Show this help message and exit
 
 Exit codes: 0 success, 2 CLI or profile error.
@@ -49,13 +51,89 @@ type cliOptions struct {
 	help    bool
 }
 
-// ActiveProfilePath returns the external token profile path if configured or
-// present on disk, or "" when falling back to the embedded default profile.
-func ActiveProfilePath() string {
-	if env := strings.TrimSpace(os.Getenv("VIZCTL_TOKENS_FILE")); env != "" {
-		return env
+// ConfigDir returns the active vizctl configuration directory
+// ($XDG_CONFIG_HOME/vizctl or ~/.config/vizctl).
+func ConfigDir() string {
+	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
+		return filepath.Join(xdg, "vizctl")
 	}
-	if cfg := configFilePath("tokens.json"); cfg != "" {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	return filepath.Join(home, ".config", "vizctl")
+}
+
+// ActiveProfileName returns $VIZCTL_PROFILE trimmed, or "" when unset.
+func ActiveProfileName() string {
+	return strings.TrimSpace(os.Getenv("VIZCTL_PROFILE"))
+}
+
+// IsValidProfileName reports whether name is a safe single-segment profile name.
+func IsValidProfileName(name string) bool {
+	if name == "" || name == "." || name == ".." {
+		return false
+	}
+	return !strings.ContainsAny(name, `/\`)
+}
+
+// ListProfiles returns sorted named profile directories under
+// <ConfigDir()>/profiles/ that contain at least one profile JSON file.
+func ListProfiles() []string {
+	dir := ConfigDir()
+	if dir == "" {
+		return nil
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "profiles"))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		if !e.IsDir() || !IsValidProfileName(e.Name()) {
+			continue
+		}
+		pdir := filepath.Join(dir, "profiles", e.Name())
+		for _, fname := range []string{"tokens.json", "theme.json", "theme-dark.json"} {
+			if _, err := os.Stat(filepath.Join(pdir, fname)); err == nil {
+				out = append(out, e.Name())
+				break
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// ResolveConfigFile resolves a profile file (tokens.json, theme.json, or
+// theme-dark.json) following the order: explicit env override -> named profile
+// (explicitProfile or $VIZCTL_PROFILE; "default" returns "") -> root config dir
+// -> "". Named profiles return the path if it exists on disk.
+func ResolveConfigFile(name, envName, explicitProfile string) string {
+	if envName != "" {
+		if env := strings.TrimSpace(os.Getenv(envName)); env != "" {
+			return env
+		}
+	}
+	prof := strings.TrimSpace(explicitProfile)
+	if prof == "" {
+		prof = ActiveProfileName()
+	}
+	if prof != "" {
+		if prof == "default" {
+			return ""
+		}
+		if IsValidProfileName(prof) {
+			if dir := ConfigDir(); dir != "" {
+				p := filepath.Join(dir, "profiles", prof, name)
+				if _, err := os.Stat(p); err == nil {
+					return p
+				}
+			}
+		}
+		return ""
+	}
+	if cfg := configFilePath(name); cfg != "" {
 		if _, err := os.Stat(cfg); err == nil {
 			return cfg
 		}
@@ -63,24 +141,79 @@ func ActiveProfilePath() string {
 	return ""
 }
 
-func configFilePath(name string) string {
-	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
-		return filepath.Join(xdg, "vizctl", name)
-	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return ""
-	}
-	return filepath.Join(home, ".config", "vizctl", name)
+// ActiveProfilePath returns the external token profile path if configured or
+// present on disk, or "" when falling back to the embedded default profile.
+func ActiveProfilePath() string {
+	return ResolveConfigFile("tokens.json", "VIZCTL_TOKENS_FILE", "")
 }
 
-func loadProfile(explicitPath string) ([]byte, string, error) {
-	if explicitPath != "" {
-		b, err := os.ReadFile(explicitPath)
-		if err != nil {
-			return nil, "", fmt.Errorf("read profile %q: %w", explicitPath, err)
+func configFilePath(name string) string {
+	dir := ConfigDir()
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, name)
+}
+
+func isFilePathArg(arg string) bool {
+	if strings.ContainsAny(arg, `/\`) || strings.HasSuffix(strings.ToLower(arg), ".json") {
+		return true
+	}
+	_, err := os.Stat(arg)
+	return err == nil
+}
+
+func loadProfile(explicit string) ([]byte, string, error) {
+	explicit = strings.TrimSpace(explicit)
+	if explicit != "" {
+		if explicit == "default" && !isFilePathArg(explicit) {
+			return defaultTokensJSON, "embedded:default", nil
 		}
-		return b, explicitPath, nil
+		if isFilePathArg(explicit) {
+			b, err := os.ReadFile(explicit)
+			if err != nil {
+				return nil, "", fmt.Errorf("read profile %q: %w", explicit, err)
+			}
+			return b, explicit, nil
+		}
+		if !IsValidProfileName(explicit) {
+			return nil, "", fmt.Errorf("invalid profile name %q", explicit)
+		}
+		dir := ConfigDir()
+		if dir == "" {
+			return nil, "", fmt.Errorf("cannot locate config dir for profile %q", explicit)
+		}
+		p := filepath.Join(dir, "profiles", explicit, "tokens.json")
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil, "", fmt.Errorf("profile %q not found (%s): %w", explicit, p, err)
+		}
+		return b, p, nil
+	}
+	if env := strings.TrimSpace(os.Getenv("VIZCTL_TOKENS_FILE")); env != "" {
+		b, err := os.ReadFile(env)
+		if err != nil {
+			return nil, "", fmt.Errorf("read profile %q: %w", env, err)
+		}
+		return b, env, nil
+	}
+	if prof := ActiveProfileName(); prof != "" {
+		if prof == "default" {
+			return defaultTokensJSON, "embedded:default", nil
+		}
+		if !IsValidProfileName(prof) {
+			return nil, "", fmt.Errorf("invalid VIZCTL_PROFILE %q", prof)
+		}
+		dir := ConfigDir()
+		if dir == "" {
+			return nil, "", fmt.Errorf("cannot locate config dir for VIZCTL_PROFILE %q", prof)
+		}
+		p := filepath.Join(dir, "profiles", prof, "tokens.json")
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil, "", fmt.Errorf("profile %q not found (%s): %w", prof, p, err)
+		}
+		return b, p, nil
 	}
 	if p := ActiveProfilePath(); p != "" {
 		b, err := os.ReadFile(p)

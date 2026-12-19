@@ -26,6 +26,9 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 	_, _ = fmt.Fprintf(stdout, "vizctl %s (godraw %s, vego %s, d2 %s)\n\n",
 		version, excalidraw.GodrawVersion(), chartrender.VegoVersion(), d2render.D2Version())
 
+	if prof := tokens.ActiveProfileName(); prof != "" {
+		_, _ = fmt.Fprintf(stdout, "[info] active profile: %s (VIZCTL_PROFILE)\n", prof)
+	}
 	if p := tokens.ActiveProfilePath(); p != "" {
 		_, _ = fmt.Fprintf(stdout, "[ok]   tokens profile: %s\n", p)
 	} else {
@@ -34,6 +37,9 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 
 	checkConfigFile(stdout, "theme.json", "VIZCTL_THEME_FILE")
 	checkConfigFile(stdout, "theme-dark.json", "VIZCTL_THEME_DARK_FILE")
+	if profiles := tokens.ListProfiles(); len(profiles) > 0 {
+		_, _ = fmt.Fprintf(stdout, "[info] named profiles: %s\n", strings.Join(profiles, ", "))
+	}
 	checkSkills(stdout)
 	return 0
 }
@@ -47,17 +53,9 @@ func checkConfigFile(w io.Writer, name, envName string) {
 		_, _ = fmt.Fprintf(w, "[miss] %-15s %s (%s not found)\n", name, env, envName)
 		return
 	}
-	var p string
-	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
-		p = filepath.Join(xdg, "vizctl", name)
-	} else if home, err := os.UserHomeDir(); err == nil && home != "" {
-		p = filepath.Join(home, ".config", "vizctl", name)
-	}
-	if p != "" {
-		if _, err := os.Stat(p); err == nil {
-			_, _ = fmt.Fprintf(w, "[ok]   %-15s %s\n", name, p)
-			return
-		}
+	if p := tokens.ResolveConfigFile(name, envName, ""); p != "" {
+		_, _ = fmt.Fprintf(w, "[ok]   %-15s %s\n", name, p)
+		return
 	}
 	_, _ = fmt.Fprintf(w, "[info] %-15s embedded neutral default\n", name)
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/alexrios/vego"
 	"github.com/alexrios/vizctl/internal/leakcheck"
 	"github.com/alexrios/vizctl/internal/speclint"
+	"github.com/alexrios/vizctl/internal/tokens"
 )
 
 const renderTimeout = 20 * time.Second
@@ -36,6 +37,7 @@ Flags:
       --scale FLOAT      Fator de escala para saídas PNG (padrão 2)
       --dark             Aplica superfície escura (theme-dark.json ou default #0F172A)
       --no-theme         Não injeta tema padrão
+      --profile NAME     Usa perfil nomeado em ~/.config/vizctl/profiles/<NAME>/ ('default' = neutro)
       --theme FILE       Usa arquivo JSON de tema customizado
       --no-lint          Pula validação automática speclint (L1..L9) antes do render
       --no-leak-check    Pula varredura automática leak-check na spec e nos SVGs gerados
@@ -50,6 +52,7 @@ type options struct {
 	scale       float64
 	dark        bool
 	noTheme     bool
+	profile     string
 	themePath   string
 	noLint      bool
 	noLeakCheck bool
@@ -59,27 +62,9 @@ type options struct {
 	help        bool
 }
 
-func configThemeFile(name, envName string) string {
-	if env := strings.TrimSpace(os.Getenv(envName)); env != "" {
-		return env
-	}
-	var base string
-	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
-		base = filepath.Join(xdg, "vizctl", name)
-	} else if home, err := os.UserHomeDir(); err == nil && home != "" {
-		base = filepath.Join(home, ".config", "vizctl", name)
-	}
-	if base != "" {
-		if _, err := os.Stat(base); err == nil {
-			return base
-		}
-	}
-	return ""
-}
-
-func darkThemeOverlay() map[string]any {
+func darkThemeOverlay(profile string) map[string]any {
 	raw := defaultThemeDarkJSON
-	if p := configThemeFile("theme-dark.json", "VIZCTL_THEME_DARK_FILE"); p != "" {
+	if p := tokens.ResolveConfigFile("theme-dark.json", "VIZCTL_THEME_DARK_FILE", profile); p != "" {
 		if b, err := os.ReadFile(p); err == nil {
 			raw = b
 		}
@@ -186,7 +171,7 @@ func runWithFontsDir(args []string, fontsDirOverride string, stdout, stderr io.W
 				fmt.Fprintf(stderr, "erro lendo tema: %v\n", err)
 				return 1
 			}
-		} else if p := configThemeFile("theme.json", "VIZCTL_THEME_FILE"); p != "" {
+		} else if p := tokens.ResolveConfigFile("theme.json", "VIZCTL_THEME_FILE", opts.profile); p != "" {
 			themeRaw, err = os.ReadFile(p)
 			if err != nil {
 				fmt.Fprintf(stderr, "erro lendo tema: %v\n", err)
@@ -201,7 +186,7 @@ func runWithFontsDir(args []string, fontsDirOverride string, stdout, stderr io.W
 			return 1
 		}
 		if opts.dark {
-			themeCfg = deepMerge(themeCfg, darkThemeOverlay())
+			themeCfg = deepMerge(themeCfg, darkThemeOverlay(opts.profile))
 		}
 		specCfg, _ := spec["config"].(map[string]any)
 		spec["config"] = deepMerge(themeCfg, specCfg)
@@ -406,6 +391,12 @@ func parseArgs(args []string) (options, error) {
 				return options{}, err
 			}
 			opts.noTheme = b
+		case "--profile":
+			v, err := nextVal()
+			if err != nil {
+				return options{}, err
+			}
+			opts.profile = v
 		case "--theme":
 			v, err := nextVal()
 			if err != nil {

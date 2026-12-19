@@ -1,6 +1,8 @@
 package tablelint
 
 import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -13,14 +15,15 @@ import (
 	"unicode/utf8"
 )
 
-const usageText = `Usage: vizctl lint-table <file.md|file.html> [--max-cols 7] [--locale pt|en]
+const usageText = `Usage: vizctl lint-table <file.md|file.html> [--max-cols 7] [--locale pt|en] [--format text|json]
 
 Lint Markdown and HTML tables against the viz-table canon (T1..T14).
 
 Options:
-  --max-cols N      Maximum allowed column count (default: 7)
-  --locale pt|en    Decimal/thousands separator locale (default: pt)
-  -h, --help        Show this help message
+  --max-cols N        Maximum allowed column count (default: 7)
+  --locale pt|en      Decimal/thousands separator locale (default: pt)
+  --format text|json  Output format (default: text)
+  -h, --help          Show this help message
 `
 
 var (
@@ -80,19 +83,44 @@ type options struct {
 	filePath string
 	maxCols  int
 	locale   string
+	format   string
+}
+
+type jsonCheck struct {
+	Rule   string `json:"rule"`
+	OK     bool   `json:"ok"`
+	Reason string `json:"reason,omitempty"`
+	Source string `json:"source,omitempty"`
+}
+
+type jsonReport struct {
+	OK       bool        `json:"ok"`
+	Path     string      `json:"path"`
+	Failures int         `json:"failures"`
+	Checks   []jsonCheck `json:"checks"`
 }
 
 type reporter struct {
 	stdout   io.Writer
+	jsonMode bool
+	checks   []jsonCheck
 	failures int
 }
 
 func (r *reporter) ok(rule string) {
+	if r.jsonMode {
+		r.checks = append(r.checks, jsonCheck{Rule: rule, OK: true})
+		return
+	}
 	_, _ = fmt.Fprintf(r.stdout, "OK %s\n", rule)
 }
 
 func (r *reporter) fail(rule, reason, source string) {
 	r.failures++
+	if r.jsonMode {
+		r.checks = append(r.checks, jsonCheck{Rule: rule, OK: false, Reason: reason, Source: source})
+		return
+	}
 	_, _ = fmt.Fprintf(r.stdout, "FALHA %s: %s [%s]\n", rule, reason, source)
 }
 
@@ -123,7 +151,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	text := normalizeNewlines(string(raw))
-	rep := &reporter{stdout: stdout}
+	rep := &reporter{stdout: stdout, jsonMode: opts.format == "json", checks: []jsonCheck{}}
 
 	if strings.Contains(strings.ToLower(text), "<table") {
 		if err := lintHTML(text, opts, rep); err != nil {
@@ -137,6 +165,20 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
+	if rep.jsonMode {
+		out, err := json.Marshal(jsonReport{
+			OK:       rep.failures == 0,
+			Path:     opts.filePath,
+			Failures: rep.failures,
+			Checks:   rep.checks,
+		}, jsontext.WithIndent("  "))
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "lint-table: marshal JSON: %v\n", err)
+			return 2
+		}
+		_, _ = fmt.Fprintln(stdout, string(out))
+	}
+
 	if rep.failures > 0 {
 		return 1
 	}
@@ -147,6 +189,7 @@ func parseArgs(args []string) (options, error) {
 	opts := options{
 		maxCols: 7,
 		locale:  "pt",
+		format:  "text",
 	}
 
 	endOfFlags := false
@@ -184,6 +227,18 @@ func parseArgs(args []string) (options, error) {
 			opts.locale = val
 			continue
 		}
+		if !endOfFlags && (arg == "--format" || strings.HasPrefix(arg, "--format=")) {
+			val, nextIdx, err := flagValue(args, i, "--format")
+			if err != nil {
+				return options{}, err
+			}
+			i = nextIdx
+			if val != "text" && val != "json" {
+				return options{}, fmt.Errorf("invalid --format value %q: expected text or json", val)
+			}
+			opts.format = val
+			continue
+		}
 		if !endOfFlags && strings.HasPrefix(arg, "-") && arg != "-" {
 			return options{}, fmt.Errorf("unknown flag %q", arg)
 		}
@@ -194,7 +249,7 @@ func parseArgs(args []string) (options, error) {
 	}
 
 	if opts.filePath == "" {
-		return options{}, errors.New("missing table file path (usage: vizctl lint-table <file.md|file.html> [--max-cols 7] [--locale pt|en])")
+		return options{}, errors.New("missing table file path (usage: vizctl lint-table <file.md|file.html> [--max-cols 7] [--locale pt|en] [--format text|json])")
 	}
 	return opts, nil
 }

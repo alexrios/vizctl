@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -276,5 +277,103 @@ legend: "Legend" {
 		if code := run([]string{"leak-check", tmp}, &out, &errBuf); code != 0 {
 			t.Fatalf("leak-check failed: code=%d out=%s stderr=%s", code, out.String(), errBuf.String())
 		}
+	}
+}
+
+func TestFormatJSONSubcommands(t *testing.T) {
+	tmp := t.TempDir()
+
+	specFile := filepath.Join(tmp, "chart.vl.json")
+	spec := `{"title":{"text":"Vendas sobem 10%"},"mark":"bar","data":{"values":[{"x":"A","y":1}]},"encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}`
+	if err := os.WriteFile(specFile, []byte(spec), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	d2File := filepath.Join(tmp, "diag.d2")
+	if err := os.WriteFile(d2File, []byte("title: Fluxo simples\ndirection: right\na: A\nb: B\na -> b: chama\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	sceneFile := filepath.Join(tmp, "scene.excalidraw")
+	scene := `{"type":"excalidraw","version":2,"source":"test","elements":[{"id":"r1","type":"rectangle","x":10,"y":10,"width":100,"height":50,"angle":0,"strokeColor":"#1e293b","backgroundColor":"#f8fafc","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roughness":0,"opacity":100,"groupIds":[],"frameId":null,"index":"a0","roundness":null,"seed":1,"version":1,"versionNonce":1,"isDeleted":false,"boundElements":null,"updated":1,"link":null,"locked":false}],"appState":{"viewBackgroundColor":"#ffffff"},"files":{}}`
+	if err := os.WriteFile(sceneFile, []byte(scene), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	mdFile := filepath.Join(tmp, "table.md")
+	if err := os.WriteFile(mdFile, []byte("| Item | Valor (R$) |\n|---|---:|\n| A | 10 |\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name     string
+		args     []string
+		wantCode int
+		wantKeys []string
+	}{
+		{
+			name:     "validate-palette pass",
+			args:     []string{"validate-palette", "#00826B,#B34323", "--format", "json"},
+			wantCode: 0,
+			wantKeys: []string{"ok", "mode", "surface", "kind", "pairs", "colors", "checks"},
+		},
+		{
+			name:     "validate-palette fail",
+			args:     []string{"validate-palette", "#777777,#888888", "--format=json"},
+			wantCode: 1,
+			wantKeys: []string{"ok", "checks"},
+		},
+		{
+			name:     "validate-palette ordinal",
+			args:     []string{"validate-palette", "#5EC4AF,#2BA38C,#00826B,#006654,#004D3F", "--ordinal", "--format", "json"},
+			wantCode: 0,
+			wantKeys: []string{"ok", "kind", "checks"},
+		},
+		{
+			name:     "lint-chart",
+			args:     []string{"lint-chart", specFile, "--format", "json"},
+			wantCode: 0,
+			wantKeys: []string{"ok", "path", "failures", "warnings"},
+		},
+		{
+			name:     "lint-d2",
+			args:     []string{"lint-d2", d2File, "--format", "json"},
+			wantCode: 0,
+			wantKeys: []string{"ok", "files"},
+		},
+		{
+			name:     "lint-excalidraw",
+			args:     []string{"lint-excalidraw", sceneFile, "--format", "json"},
+			wantCode: 0,
+			wantKeys: []string{"ok", "strict", "files"},
+		},
+		{
+			name:     "lint-table",
+			args:     []string{"lint-table", mdFile, "--format", "json"},
+			wantCode: 0,
+			wantKeys: []string{"ok", "path", "failures", "checks"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errBuf bytes.Buffer
+			code := run(tc.args, &out, &errBuf)
+			if code != tc.wantCode {
+				t.Fatalf("run(%v) code = %d, want %d; stdout=%s stderr=%s", tc.args, code, tc.wantCode, out.String(), errBuf.String())
+			}
+			var doc map[string]any
+			if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+				t.Fatalf("run(%v) invalid JSON: %v\nraw:\n%s", tc.args, err, out.String())
+			}
+			for _, k := range tc.wantKeys {
+				if _, ok := doc[k]; !ok {
+					t.Errorf("run(%v) missing JSON key %q in %s", tc.args, k, out.String())
+				}
+			}
+			if strings.Contains(out.String(), ": null") {
+				t.Errorf("run(%v) emitted null instead of empty array:\n%s", tc.args, out.String())
+			}
+		})
 	}
 }

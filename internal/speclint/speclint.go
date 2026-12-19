@@ -2,6 +2,7 @@
 package speclint
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -42,14 +43,21 @@ var unitTokens = map[string]bool{
 }
 
 const usageText = `Uso:
-  vizctl lint-chart <spec.vl.json>
+  vizctl lint-chart <spec.vl.json> [--format text|json]
 
 Exit 0 sem falha (avisos são permitidos), 1 com falha, 2 em erro de leitura/uso.
 `
 
+type jsonReport struct {
+	OK       bool     `json:"ok"`
+	Path     string   `json:"path"`
+	Failures []string `json:"failures"`
+	Warnings []string `json:"warnings"`
+}
+
 // Run executes the lint-chart CLI command and returns its process exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
-	specPath, help, err := parseArgs(args)
+	specPath, format, help, err := parseArgs(args)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -77,6 +85,30 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	falhas, avisos := lintSpec(spec)
+	if format == "json" {
+		if falhas == nil {
+			falhas = []string{}
+		}
+		if avisos == nil {
+			avisos = []string{}
+		}
+		out, err := json.Marshal(jsonReport{
+			OK:       len(falhas) == 0,
+			Path:     specPath,
+			Failures: falhas,
+			Warnings: avisos,
+		}, jsontext.WithIndent("  "))
+		if err != nil {
+			fmt.Fprintf(stderr, "lint-chart: marshal JSON: %v\n", err)
+			return 2
+		}
+		fmt.Fprintln(stdout, string(out))
+		if len(falhas) == 0 {
+			return 0
+		}
+		return 1
+	}
+
 	for _, a := range avisos {
 		fmt.Fprintf(stdout, "  [AVISO] %s\n", a)
 	}
@@ -91,7 +123,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	return 1
 }
 
-func parseArgs(args []string) (specPath string, help bool, err error) {
+func parseArgs(args []string) (specPath, format string, help bool, err error) {
+	format = "text"
 	var positional []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -100,17 +133,32 @@ func parseArgs(args []string) (specPath string, help bool, err error) {
 			break
 		}
 		if arg == "-h" || arg == "--help" {
-			return "", true, nil
+			return "", "", true, nil
 		}
 		if strings.HasPrefix(arg, "-") && arg != "-" {
-			return "", false, fmt.Errorf("flag desconhecida: %s", arg)
+			name, val, hasEq := strings.Cut(arg, "=")
+			if name == "--format" {
+				if !hasEq {
+					if i+1 >= len(args) {
+						return "", "", false, errors.New("flag --format requer um valor")
+					}
+					i++
+					val = args[i]
+				}
+				if val != "text" && val != "json" {
+					return "", "", false, fmt.Errorf("--format inválido %q: esperado text ou json", val)
+				}
+				format = val
+				continue
+			}
+			return "", "", false, fmt.Errorf("flag desconhecida: %s", arg)
 		}
 		positional = append(positional, arg)
 	}
 	if len(positional) != 1 {
-		return "", false, errors.New("uso: vizctl lint-chart <spec.vl.json>")
+		return "", "", false, errors.New("uso: vizctl lint-chart <spec.vl.json> [--format text|json]")
 	}
-	return positional[0], false, nil
+	return positional[0], format, false, nil
 }
 
 func collectUnits(spec map[string]any) []map[string]any {

@@ -2,6 +2,8 @@
 package d2lint
 
 import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"maps"
@@ -87,37 +89,108 @@ type stackFrame struct {
 	edge *d2Edge
 }
 
+type jsonFileReport struct {
+	Path     string   `json:"path"`
+	OK       bool     `json:"ok"`
+	Failures []string `json:"failures"`
+	Warnings []string `json:"warnings"`
+}
+
+type jsonReport struct {
+	OK    bool             `json:"ok"`
+	Files []jsonFileReport `json:"files"`
+}
+
 // Run executes the lint-d2 CLI subcommand and returns its process exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		fmt.Fprintln(stderr, "Uso: vizctl lint-d2 <arquivo.d2> [...]")
-		return 2
+	const usage = "Uso: vizctl lint-d2 <arquivo.d2> [...] [--format text|json]"
+	format := "text"
+	var paths []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			paths = append(paths, args[i+1:]...)
+			break
+		}
+		if arg == "-h" || arg == "--help" {
+			fmt.Fprintln(stdout, usage)
+			return 0
+		}
+		if strings.HasPrefix(arg, "-") && arg != "-" {
+			name, val, hasEq := strings.Cut(arg, "=")
+			if name == "--format" {
+				if !hasEq {
+					if i+1 >= len(args) {
+						fmt.Fprintln(stderr, "lint-d2: flag --format requer um valor")
+						return 2
+					}
+					i++
+					val = args[i]
+				}
+				if val != "text" && val != "json" {
+					fmt.Fprintf(stderr, "lint-d2: --format inválido %q: esperado text ou json\n", val)
+					return 2
+				}
+				format = val
+				continue
+			}
+			fmt.Fprintf(stderr, "lint-d2: flag desconhecida: %s\n", arg)
+			return 2
+		}
+		paths = append(paths, arg)
 	}
-	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
-		fmt.Fprintln(stdout, "Uso: vizctl lint-d2 <arquivo.d2> [...]")
-		return 0
+	if len(paths) == 0 {
+		fmt.Fprintln(stderr, usage)
+		return 2
 	}
 
 	totalFails := 0
-	for _, path := range args {
+	files := make([]jsonFileReport, 0, len(paths))
+	for _, path := range paths {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			fmt.Fprintf(stderr, "lint-d2: cannot read '%s': %v\n", path, err)
 			return 2
 		}
 		fails, warns := LintContent(string(raw))
+		if fails == nil {
+			fails = []string{}
+		}
+		if warns == nil {
+			warns = []string{}
+		}
+		totalFails += len(fails)
+		if format == "json" {
+			files = append(files, jsonFileReport{
+				Path:     path,
+				OK:       len(fails) == 0,
+				Failures: fails,
+				Warnings: warns,
+			})
+			continue
+		}
 		for _, f := range fails {
 			fmt.Fprintf(stdout, "FALHA %s: %s\n", path, f)
 		}
 		for _, w := range warns {
 			fmt.Fprintf(stdout, "AVISO %s: %s\n", path, w)
 		}
-		totalFails += len(fails)
 		status := "OK"
 		if len(fails) > 0 {
 			status = "FALHA"
 		}
 		fmt.Fprintf(stdout, "%s %s: %d falhas, %d avisos\n", status, path, len(fails), len(warns))
+	}
+	if format == "json" {
+		out, err := json.Marshal(jsonReport{
+			OK:    totalFails == 0,
+			Files: files,
+		}, jsontext.WithIndent("  "))
+		if err != nil {
+			fmt.Fprintf(stderr, "lint-d2: marshal JSON: %v\n", err)
+			return 2
+		}
+		fmt.Fprintln(stdout, string(out))
 	}
 	if totalFails > 0 {
 		return 1

@@ -5,6 +5,7 @@ package excalidraw
 
 import (
 	"bytes"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -28,19 +29,33 @@ const (
 // Finding represents a single structural, semiotic, or accessibility diagnostic
 // (E1..E7) discovered while linting an Excalidraw scene.
 type Finding struct {
-	Rule     string
-	Severity Severity
-	Message  string
+	Rule     string   `json:"rule"`
+	Severity Severity `json:"severity"`
+	Message  string   `json:"message"`
 }
 
 type lintOptions struct {
 	paths       []string
 	strict      bool
 	transparent bool
+	format      string
 	help        bool
 }
 
-const lintUsageText = `Usage: vizctl lint-excalidraw <scene.excalidraw|-> [--strict] [--transparent]
+type lintFileReport struct {
+	Path     string    `json:"path"`
+	OK       bool      `json:"ok"`
+	Failures []Finding `json:"failures"`
+	Warnings []Finding `json:"warnings"`
+}
+
+type lintJSONReport struct {
+	OK     bool             `json:"ok"`
+	Strict bool             `json:"strict"`
+	Files  []lintFileReport `json:"files"`
+}
+
+const lintUsageText = `Usage: vizctl lint-excalidraw <scene.excalidraw|-> [--strict] [--transparent] [--format text|json]
 
 Lint an Excalidraw JSON v2 scene in-process against structural, semiotic, and accessibility rules:
   E1 (FAIL)  Empty scene (0 active elements), negative element width/height, or duplicate element id
@@ -52,9 +67,10 @@ Lint an Excalidraw JSON v2 scene in-process against structural, semiotic, and ac
   E7 (WARN)  Estimated text width or height overflows its enclosing container shape
 
 Options:
-  --strict       Treat E2..E7 scene warnings as failures (exit 1)
-  --transparent  Allow empty/transparent viewBackgroundColor (suppresses E2)
-  -h, --help     Show this help message and exit
+  --strict           Treat E2..E7 scene warnings as failures (exit 1)
+  --transparent      Allow empty/transparent viewBackgroundColor (suppresses E2)
+  --format text|json Output format (default: text)
+  -h, --help         Show this help message and exit
 
 Exit codes: 0 clean (or warnings without --strict), 1 lint failure, 2 CLI/read/parse error.
 `
@@ -76,6 +92,7 @@ func runLintWithStdin(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 	}
 
 	anyFailed := false
+	files := make([]lintFileReport, 0, len(opts.paths))
 	for _, path := range opts.paths {
 		raw, err := readSceneBytes(path, stdin)
 		if err != nil {
@@ -88,8 +105,27 @@ func runLintWithStdin(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 			fmt.Fprintf(stderr, "lint-excalidraw: invalid scene %s: %v\n", inputLabel(path), err)
 			return 2
 		}
+		if fails == nil {
+			fails = []Finding{}
+		}
+		if warns == nil {
+			warns = []Finding{}
+		}
 
 		label := inputLabel(path)
+		failed := len(fails) > 0 || (opts.strict && len(warns) > 0)
+		if failed {
+			anyFailed = true
+		}
+		if opts.format == "json" {
+			files = append(files, lintFileReport{
+				Path:     label,
+				OK:       !failed,
+				Failures: fails,
+				Warnings: warns,
+			})
+			continue
+		}
 		for _, w := range warns {
 			fmt.Fprintf(stdout, "  [WARN] %s: %s\n", w.Rule, w.Message)
 		}
@@ -97,7 +133,6 @@ func runLintWithStdin(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 			fmt.Fprintf(stdout, "  [FAIL] %s: %s\n", f.Rule, f.Message)
 		}
 
-		failed := len(fails) > 0 || (opts.strict && len(warns) > 0)
 		switch {
 		case !failed:
 			fmt.Fprintf(stdout, "OK %s: %d fail(s), %d warning(s)\n", label, len(fails), len(warns))
@@ -106,11 +141,20 @@ func runLintWithStdin(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		default:
 			fmt.Fprintf(stdout, "FAIL %s: %d fail(s), %d warning(s)\n", label, len(fails), len(warns))
 		}
-		if failed {
-			anyFailed = true
-		}
 	}
 
+	if opts.format == "json" {
+		out, err := json.Marshal(lintJSONReport{
+			OK:     !anyFailed,
+			Strict: opts.strict,
+			Files:  files,
+		}, jsontext.WithIndent("  "))
+		if err != nil {
+			fmt.Fprintf(stderr, "lint-excalidraw: marshal JSON: %v\n", err)
+			return 2
+		}
+		fmt.Fprintln(stdout, string(out))
+	}
 	if anyFailed {
 		return 1
 	}
@@ -118,7 +162,7 @@ func runLintWithStdin(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 }
 
 func parseLintArgs(args []string) (lintOptions, error) {
-	var opts lintOptions
+	opts := lintOptions{format: "text"}
 	stdinCount := 0
 
 	for i := 0; i < len(args); i++ {
@@ -168,13 +212,26 @@ func parseLintArgs(args []string) (lintOptions, error) {
 				return lintOptions{}, err
 			}
 			opts.transparent = b
+		case "--format":
+			v := val
+			if !hasEq {
+				if i+1 >= len(args) {
+					return lintOptions{}, errors.New("flag --format requires a value")
+				}
+				i++
+				v = args[i]
+			}
+			if v != "text" && v != "json" {
+				return lintOptions{}, fmt.Errorf("invalid --format value %q: expected text or json", v)
+			}
+			opts.format = v
 		default:
 			return lintOptions{}, fmt.Errorf("unknown flag: %s", name)
 		}
 	}
 
 	if len(opts.paths) == 0 {
-		return lintOptions{}, errors.New("usage: vizctl lint-excalidraw <scene.excalidraw|-> [--strict]")
+		return lintOptions{}, errors.New("usage: vizctl lint-excalidraw <scene.excalidraw|-> [--strict] [--transparent] [--format text|json]")
 	}
 	if stdinCount > 1 {
 		return lintOptions{}, errors.New(`stdin "-" cannot be specified more than once`)

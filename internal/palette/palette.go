@@ -5,6 +5,8 @@ package palette
 
 import (
 	"cmp"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -80,6 +82,7 @@ type options struct {
 	pairs      string
 	ordinal    bool
 	tritan     bool
+	format     string
 	help       bool
 }
 
@@ -89,8 +92,24 @@ type checkResult struct {
 	detail string
 }
 
+type jsonCheck struct {
+	Status string `json:"status"`
+	Name   string `json:"name"`
+	Detail string `json:"detail"`
+}
+
+type jsonReport struct {
+	OK      bool        `json:"ok"`
+	Mode    string      `json:"mode"`
+	Surface string      `json:"surface"`
+	Kind    string      `json:"kind"`
+	Pairs   string      `json:"pairs,omitempty"`
+	Colors  []string    `json:"colors"`
+	Checks  []jsonCheck `json:"checks"`
+}
+
 const usageText = `Uso:
-  vizctl validate-palette "<#hex,...>" [--mode light|dark] [--surface "#hex"] [--pairs adjacent|all] [--ordinal] [--tritan]
+  vizctl validate-palette "<#hex,...>" [--mode light|dark] [--surface "#hex"] [--pairs adjacent|all] [--ordinal] [--tritan] [--format text|json]
 
 Exit 0 sem FAIL (WARN passa), 1 com FAIL, 2 em erro de uso.
 `
@@ -151,6 +170,40 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		kind = "categórica, pares " + opts.pairs
 	}
 
+	if opts.format == "json" {
+		checks := make([]jsonCheck, 0, len(rep))
+		for _, r := range rep {
+			checks = append(checks, jsonCheck{
+				Status: r.state,
+				Name:   r.name,
+				Detail: r.detail,
+			})
+		}
+		report := jsonReport{
+			OK:      ok,
+			Mode:    opts.mode,
+			Surface: surface,
+			Kind:    "categorical",
+			Pairs:   opts.pairs,
+			Colors:  colors,
+			Checks:  checks,
+		}
+		if opts.ordinal {
+			report.Kind = "ordinal"
+			report.Pairs = ""
+		}
+		out, err := json.Marshal(report, jsontext.WithIndent("  "))
+		if err != nil {
+			fmt.Fprintf(stderr, "validate-palette: marshal JSON: %v\n", err)
+			return 2
+		}
+		fmt.Fprintln(stdout, string(out))
+		if ok {
+			return 0
+		}
+		return 1
+	}
+
 	fmt.Fprintf(stdout, "Paleta (%s, superfície %s, %s): %d cores\n", opts.mode, surface, kind, len(colors))
 	for _, r := range rep {
 		fmt.Fprintf(stdout, "  [%-4s] %-26s %s\n", r.state, r.name, r.detail)
@@ -165,8 +218,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 func parseArgs(args []string) (options, error) {
 	opts := options{
-		mode:  "light",
-		pairs: "adjacent",
+		mode:   "light",
+		pairs:  "adjacent",
+		format: "text",
 	}
 	var positional []string
 
@@ -243,13 +297,22 @@ func parseArgs(args []string) (options, error) {
 				return options{}, err
 			}
 			opts.tritan = b
+		case "--format":
+			v, err := nextVal()
+			if err != nil {
+				return options{}, err
+			}
+			if v != "text" && v != "json" {
+				return options{}, fmt.Errorf("--format inválido %q: esperado text ou json", v)
+			}
+			opts.format = v
 		default:
 			return options{}, fmt.Errorf("flag desconhecida: %s", name)
 		}
 	}
 
 	if len(positional) == 0 {
-		return options{}, errors.New("uso: vizctl validate-palette \"<#hex,...>\" [--mode light|dark] [--surface \"#hex\"] [--pairs adjacent|all] [--ordinal] [--tritan]")
+		return options{}, errors.New("uso: vizctl validate-palette \"<#hex,...>\" [--mode light|dark] [--surface \"#hex\"] [--pairs adjacent|all] [--ordinal] [--tritan] [--format text|json]")
 	}
 	if len(positional) > 1 {
 		return options{}, fmt.Errorf("argumentos posicionais extras: %v", positional[1:])

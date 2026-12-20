@@ -18,12 +18,12 @@ import (
 	"github.com/alexrios/vizctl/internal/tokens"
 )
 
-var version = "0.9.0"
+var version = "0.9.1"
 
 const usageText = `Usage: vizctl <command> [arguments]
 
 Lint, validate, inspect tokens, and render Excalidraw scenes, D2 architecture
-diagrams, Vega-Lite charts, and data tables.
+diagrams, 2.5D isometric HTML pages, Vega-Lite charts, and data tables.
 
 Commands:
   render-excalidraw  Lint, leak-check, and render Excalidraw JSON v2 scenes offline via embedded godraw (aliases: excalidraw, draw)
@@ -90,7 +90,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		_, _ = fmt.Fprintf(
 			stdout,
-			"vizctl %s (godraw %s, vego %s, d2 %s)\n",
+			"vizctl %s (godraw %s, vego %s, d2 %s, iso 2.5d)\n",
 			version,
 			excalidraw.GodrawVersion(),
 			chartrender.VegoVersion(),

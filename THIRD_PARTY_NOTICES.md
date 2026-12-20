@@ -38,6 +38,9 @@ pure-Go (`CGO_ENABLED=0`) library (including its native TALA, ELK via `elk-go`,
 and Dagre via `dagro` layout engines, SVG renderer, and `d2raster` PNG
 rasterizer) to compile, lay out, and render `.d2` diagrams locally without an
 external `d2` CLI binary, headless browser, or JavaScript runtime.
+`internal/iso` also reuses `github.com/d2lang/d2` packages (`d2fonts`,
+`d2raster`, `d2scene`, and `lib/textmeasure`) to measure labels and rasterize
+`<= 700 px` `1x` PNG verification previews in pure Go.
 
 - Upstream project: https://github.com/d2lang/d2
 - Version: `v0.9.0`

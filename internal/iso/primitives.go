@@ -1458,15 +1458,15 @@ func deltaColor(p ThemePalette, delta string) string {
 func badgeLightColors(tone string) (bg, border, ink string) {
 	switch tone {
 	case "ok":
-		return "#E4F5EE", "#007052", "#005A42"
+		return "#E4F5EE", "#007C5F", "#005A42"
 	case "warn":
 		return "#FEF3DC", "#9A5400", "#7C4300"
 	case "danger":
 		return "#FDECEC", "#B42318", "#912018"
 	case "primary":
-		return "#E5F2FA", "#006BA6", "#005585"
+		return "#E5F2FA", "#0060A8", "#005585"
 	case "secondary":
-		return "#FDEEE3", "#C95100", "#9E3F00"
+		return "#FDEEE3", "#CB5200", "#9E3F00"
 	default:
 		return "#EFE9DF", "#B8AEA0", "#231F1B"
 	}
@@ -1668,8 +1668,31 @@ func (vc *VectorCanvas) ToSVGScoped(svgID, idPrefix string) string {
   </defs>`)
 	b.WriteByte('\n')
 	fmt.Fprintf(&b, `  <rect class="iso-canvas-bg" x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/>`,
-		vc.ViewBox.MinX, vc.ViewBox.MinY, w, h, vc.Bg)
+		vc.ViewBox.MinX, vc.ViewBox.MinY, w, h, html.EscapeString(vc.Bg))
 	b.WriteByte('\n')
+
+	scopeID := func(id string) string {
+		if idPrefix == "" || id == "" {
+			return id
+		}
+		if strings.HasPrefix(id, "iso-") || strings.HasPrefix(id, "link-") {
+			return idPrefix + id
+		}
+		return id
+	}
+	scopeRef := func(val string) string {
+		if idPrefix == "" || !strings.Contains(val, "url(#iso-") {
+			return val
+		}
+		return strings.ReplaceAll(val, "url(#iso-", "url(#"+idPrefix+"iso-")
+	}
+
+	defsStr := b.String()
+	if idPrefix != "" {
+		defsStr = strings.ReplaceAll(defsStr, `id="iso-`, `id="`+idPrefix+`iso-`)
+		b.Reset()
+		b.WriteString(defsStr)
+	}
 
 	for i := 0; i < len(vc.Items); {
 		it := vc.Items[i]
@@ -1687,30 +1710,34 @@ func (vc *VectorCanvas) ToSVGScoped(svgID, idPrefix string) string {
 				html.EscapeString(eid), html.EscapeString(aria))
 			b.WriteByte('\n')
 			for k := i; k < j; k++ {
+				item := vc.Items[k]
+				item.ID = scopeID(item.ID)
+				item.SVGFill = scopeRef(item.SVGFill)
+				item.SVGFilter = scopeRef(item.SVGFilter)
 				b.WriteString("    ")
-				writeSVGItem(&b, vc.Items[k])
+				writeSVGItem(&b, item)
 				b.WriteByte('\n')
 			}
 			b.WriteString("  </g>\n")
 			i = j
 			continue
 		}
+		it.ID = scopeID(it.ID)
+		it.SVGFill = scopeRef(it.SVGFill)
+		it.SVGFilter = scopeRef(it.SVGFilter)
 		b.WriteString("  ")
 		writeSVGItem(&b, it)
 		b.WriteByte('\n')
 		i++
 	}
-	b.WriteString(`  <g id="viz-packets" class="iso-packets" aria-hidden="true"></g>`)
+	packetsID := "viz-packets"
+	if idPrefix != "" {
+		packetsID = idPrefix + "viz-packets"
+	}
+	fmt.Fprintf(&b, `  <g id="%s" class="iso-packets" aria-hidden="true"></g>`, html.EscapeString(packetsID))
 	b.WriteByte('\n')
 	b.WriteString("</svg>")
-	out := b.String()
-	if idPrefix != "" {
-		out = strings.ReplaceAll(out, `id="iso-`, `id="`+idPrefix+`iso-`)
-		out = strings.ReplaceAll(out, `url(#iso-`, `url(#`+idPrefix+`iso-`)
-		out = strings.ReplaceAll(out, `id="link-`, `id="`+idPrefix+`link-`)
-		out = strings.ReplaceAll(out, `id="viz-packets"`, `id="`+idPrefix+`viz-packets"`)
-	}
-	return out
+	return b.String()
 }
 
 func writeSVGItem(b *strings.Builder, it VectorItem) {
@@ -1735,7 +1762,7 @@ func writeSVGItem(b *strings.Builder, it VectorItem) {
 			fmt.Fprintf(b, ` transform="%s"`, html.EscapeString(it.Transform))
 		}
 		if it.SVGFilter != "" {
-			fmt.Fprintf(b, ` filter="%s"`, it.SVGFilter)
+			fmt.Fprintf(b, ` filter="%s"`, html.EscapeString(it.SVGFilter))
 		}
 	}
 	paint := func() {
@@ -1744,13 +1771,13 @@ func writeSVGItem(b *strings.Builder, it VectorItem) {
 			fillVal = it.SVGFill
 		}
 		if fillVal != "" {
-			fmt.Fprintf(b, ` fill="%s"`, fillVal)
+			fmt.Fprintf(b, ` fill="%s"`, html.EscapeString(fillVal))
 			if fillVal != "none" && it.FillOp > 0 && it.FillOp < 0.999 {
 				fmt.Fprintf(b, ` fill-opacity="%.2f"`, it.FillOp)
 			}
 		}
 		if it.Stroke != "" && it.StrokeW > 0 {
-			fmt.Fprintf(b, ` stroke="%s" stroke-width="%.2f" stroke-linejoin="round" stroke-linecap="round"`, it.Stroke, it.StrokeW)
+			fmt.Fprintf(b, ` stroke="%s" stroke-width="%.2f" stroke-linejoin="round" stroke-linecap="round"`, html.EscapeString(it.Stroke), it.StrokeW)
 			if it.StrokeOp > 0 && it.StrokeOp < 0.999 {
 				fmt.Fprintf(b, ` stroke-opacity="%.2f"`, it.StrokeOp)
 			}
@@ -1823,13 +1850,13 @@ func writeSVGItem(b *strings.Builder, it VectorItem) {
 			b.WriteString(` font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"`)
 		}
 		if it.Anchor != "" {
-			fmt.Fprintf(b, ` text-anchor="%s"`, it.Anchor)
+			fmt.Fprintf(b, ` text-anchor="%s"`, html.EscapeString(it.Anchor))
 		}
 		if it.Strike {
 			b.WriteString(` text-decoration="line-through"`)
 		}
 		if it.Fill != "" {
-			fmt.Fprintf(b, ` fill="%s"`, it.Fill)
+			fmt.Fprintf(b, ` fill="%s"`, html.EscapeString(it.Fill))
 		}
 		b.WriteByte('>')
 		b.WriteString(html.EscapeString(it.Text))

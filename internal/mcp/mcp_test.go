@@ -491,6 +491,46 @@ func TestPreviewIsoMultiStep(t *testing.T) {
 	if len(legend) != 2 {
 		t.Errorf("step 1 expected inherited legend of 2 items, got %d", len(legend))
 	}
+	txt := resps[0]["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(txt, "2 steps") {
+		t.Errorf("preview_iso text missing step count: %q", txt)
+	}
+}
+
+func TestPreviewIsoLeakCheckAndVersionIncludesIso(t *testing.T) {
+	leakedSpec := `{
+		"version": 1,
+		"title": "Leaked Iso",
+		"scene": {
+			"entities": [
+				{ "id": "api", "kind": "service", "label": "API", "detail": "ghp_1234567890abcdefghijklmnopqrstuv", "x": 0, "y": 0 }
+			]
+		}
+	}`
+	reqBytes, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      "preview_iso",
+			"arguments": map[string]any{"spec": leakedSpec},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resps := sendRPC(t, nil, "0.9.0", string(reqBytes))
+	sc := resps[0]["result"].(map[string]any)["structuredContent"].(map[string]any)
+	if !strings.Contains(sc["vizctlVersion"].(string), "iso 2.5d") {
+		t.Errorf("vizctlVersion missing iso 2.5d: %q", sc["vizctlVersion"])
+	}
+	isoMap := sc["iso"].(map[string]any)
+	if !strings.Contains(isoMap["renderError"].(string), "leak-check") {
+		t.Errorf("expected leak-check renderError, got %q", isoMap["renderError"])
+	}
+	if isoMap["svg"] != "" {
+		t.Errorf("leaked iso preview must not return SVG")
+	}
 }
 
 func toStringSlice(in []any) []string {

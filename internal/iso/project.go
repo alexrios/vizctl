@@ -59,7 +59,8 @@ func project(x, y, z float64) pt {
 	}
 }
 
-// ApplyAutoLayout assigns deterministic left-to-right grid coordinates (dx=2.0, dy=2.0)
+// ApplyAutoLayout assigns deterministic left-to-right grid coordinates (dx=2.6, dy=2.4;
+// expanded to dx=3.0, dy=2.6 when nodes carry sublabels, badges, or labels > 11 runes)
 // to every entity in scene using Kahn's longest-path topological layering with cycle
 // fallback and barycenter ordering within each rank.
 func ApplyAutoLayout(scene *Scene) {

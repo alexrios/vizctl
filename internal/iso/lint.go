@@ -329,12 +329,12 @@ func RunLint(args []string, stdout, stderr io.Writer) int {
 	data, err := os.ReadFile(inputPath)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "vizctl lint-iso: %v\n", err)
-		return 1
+		return 2
 	}
 	spec, err := ParseSpec(data)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "vizctl lint-iso: %v\n", err)
-		return 1
+		return 2
 	}
 
 	findings := LintSpec(spec)

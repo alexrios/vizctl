@@ -3,6 +3,7 @@ package iso
 import (
 	"bytes"
 	"context"
+	"encoding/json/v2"
 	"image/png"
 	"math"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/alexrios/vizctl/internal/leakcheck"
+	"github.com/alexrios/vizctl/internal/palette"
 )
 
 const sampleCheckoutJSON = `{
@@ -494,6 +496,127 @@ func TestPaletteWCAGContrast(t *testing.T) {
 		check("light badge "+tone, lInk, lBg, 4.5)
 		dBg, _, dInk := badgeDarkColors(tone)
 		check("dark badge "+tone, dInk, dBg, 4.5)
+	}
+
+	// Verify semantic flow hues via internal/palette (Machado 2009 CVD + OKLab + contrast).
+	// LightPalette must pass every check cleanly (ok=true, zero WARN/FAIL); DarkPalette
+	// uses higher-L hues for dark-mode legibility and must pass CVD floor + surface contrast.
+	for _, tc := range []struct {
+		name      string
+		mode      string
+		surface   string
+		colors    []string
+		strictAll bool
+	}{
+		{"light semantic", "light", LightPalette.CanvasBg, []string{LightPalette.Primary, LightPalette.Secondary, LightPalette.Ok}, true},
+		{"dark semantic", "dark", DarkPalette.CanvasBg, []string{DarkPalette.Primary, DarkPalette.Secondary, DarkPalette.Ok}, false},
+	} {
+		var out, errBuf bytes.Buffer
+		args := []string{strings.Join(tc.colors, ","), "--mode", tc.mode, "--surface", tc.surface, "--pairs", "all", "--format", "json"}
+		_ = palette.Run(args, &out, &errBuf)
+		var res struct {
+			OK     bool `json:"ok"`
+			Checks []struct {
+				Status string `json:"status"`
+				Name   string `json:"name"`
+				Detail string `json:"detail"`
+			} `json:"checks"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+			t.Fatalf("%s palette JSON parse failed: %v (out=%s err=%s)", tc.name, err, out.String(), errBuf.String())
+		}
+		if tc.strictAll && !res.OK {
+			t.Errorf("%s failed full OKLab/CVD validation: %s", tc.name, out.String())
+		}
+		foundCVD, foundContrast := false, false
+		for _, c := range res.Checks {
+			if tc.strictAll && c.Status != "PASS" {
+				t.Errorf("%s check %q = %s (%s), want PASS", tc.name, c.Name, c.Status, c.Detail)
+			}
+			if c.Name == "Separação CVD" {
+				foundCVD = true
+				if c.Status == "FAIL" {
+					t.Errorf("%s failed Machado 2009 CVD check: %s", tc.name, c.Detail)
+				}
+			}
+			if c.Name == "Contraste vs superfície" {
+				foundContrast = true
+				if c.Status == "FAIL" {
+					t.Errorf("%s failed surface contrast check: %s", tc.name, c.Detail)
+				}
+			}
+		}
+		if !foundCVD || !foundContrast {
+			t.Errorf("%s missing expected checks (foundCVD=%v foundContrast=%v) in %s", tc.name, foundCVD, foundContrast, out.String())
+		}
+	}
+}
+
+func TestRenderIsoLeakCheckNoFileLeftOnFailureAndAliases(t *testing.T) {
+	dir := t.TempDir()
+	leakedSpec := strings.Replace(sampleCheckoutJSON, "TTL 60s", "leaked secret ghp_1234567890abcdefghijklmnopqrstuv", 1)
+	inPath := filepath.Join(dir, "leaked.iso.json")
+	outHTML := filepath.Join(dir, "should-not-exist.html")
+	if err := os.WriteFile(inPath, []byte(leakedSpec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{inPath, "--out", outHTML, "--no-lint"}, &stdout, &stderr)
+	if code == 0 {
+		t.Fatalf("expected leak-check to block leaked spec")
+	}
+	if _, err := os.Stat(outHTML); !os.IsNotExist(err) {
+		t.Fatalf("expected %s not to exist after leak-check failure, stat err=%v", outHTML, err)
+	}
+
+	// --no-leak-check + --out aliases allow explicit bypass.
+	stdout.Reset()
+	stderr.Reset()
+	if code := Run([]string{inPath, "--out", outHTML, "--no-lint", "--no-leak-check"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("expected exit 0 with --no-leak-check alias, got %d (stderr=%s)", code, stderr.String())
+	}
+	if _, err := os.Stat(outHTML); err != nil {
+		t.Fatalf("expected %s to exist after --no-leak-check: %v", outHTML, err)
+	}
+
+	// Missing input / invalid JSON exit 2 on both render-iso and lint-iso.
+	missing := filepath.Join(dir, "missing.iso.json")
+	if code := Run([]string{missing, "-o", filepath.Join(dir, "x.html")}, &stdout, &stderr); code != 2 {
+		t.Errorf("render-iso missing file exit = %d, want 2", code)
+	}
+	if code := RunLint([]string{missing}, &stdout, &stderr); code != 2 {
+		t.Errorf("lint-iso missing file exit = %d, want 2", code)
+	}
+	badJSON := filepath.Join(dir, "bad.iso.json")
+	if err := os.WriteFile(badJSON, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := Run([]string{badJSON, "-o", filepath.Join(dir, "x.html")}, &stdout, &stderr); code != 2 {
+		t.Errorf("render-iso bad JSON exit = %d, want 2", code)
+	}
+	if code := RunLint([]string{badJSON}, &stdout, &stderr); code != 2 {
+		t.Errorf("lint-iso bad JSON exit = %d, want 2", code)
+	}
+}
+
+func TestToSVGScopedDoesNotCorruptTextLabels(t *testing.T) {
+	vc := &VectorCanvas{
+		ViewBox: rect{MinX: 0, MinY: 0, MaxX: 200, MaxY: 100},
+		Bg:      "#FFFFFF",
+		Items: []VectorItem{
+			{Kind: "text", X: 10, Y: 20, FontSize: 12, Fill: "#111111", Text: `id="iso-foo" id="link-bar"`},
+		},
+	}
+	svg := vc.ToSVGScoped("viz-svg-1", "s1-")
+	if !strings.Contains(svg, `id="iso-foo" id="link-bar"`) && !strings.Contains(svg, `id=&#34;iso-foo&#34;`) {
+		t.Fatalf("unexpected SVG text output: %s", svg)
+	}
+	if strings.Contains(svg, `s1-iso-foo`) || strings.Contains(svg, `s1-link-bar`) {
+		t.Fatalf("ToSVGScoped corrupted literal text content: %s", svg)
+	}
+	if !strings.Contains(svg, `id="s1-viz-packets"`) {
+		t.Fatalf("expected scoped viz-packets id, got: %s", svg)
 	}
 }
 

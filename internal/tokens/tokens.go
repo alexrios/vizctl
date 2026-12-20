@@ -28,10 +28,12 @@ func DefaultTokensJSON() []byte {
 const usageText = `Usage: vizctl tokens [--scope all|chart|table] [--format table|json] [--profile NAME|FILE]
 
 Inspect the active design-token profile. Resolution order:
-  1. --profile FILE (when path exists, contains '/', or ends in .json)
-  2. --profile NAME or $VIZCTL_PROFILE ('default' forces embedded neutral;
+  1. --profile FILE (when path exists, contains '/' or '\', or ends in .json)
+     or --profile NAME ('default' forces embedded neutral;
      otherwise resolves <config>/profiles/<NAME>/tokens.json)
-  3. $VIZCTL_TOKENS_FILE
+  2. $VIZCTL_TOKENS_FILE
+  3. $VIZCTL_PROFILE ('default' forces embedded neutral;
+     otherwise resolves <config>/profiles/<NAME>/tokens.json)
   4. $XDG_CONFIG_HOME/vizctl/tokens.json (or ~/.config/vizctl/tokens.json)
   5. embedded neutral default profile
 

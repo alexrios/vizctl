@@ -22,6 +22,7 @@ import (
 	"github.com/alexrios/vizctl/internal/d2render"
 	"github.com/alexrios/vizctl/internal/excalidraw"
 	"github.com/alexrios/vizctl/internal/iso"
+	"github.com/alexrios/vizctl/internal/leakcheck"
 	"github.com/alexrios/vizctl/internal/palette"
 	"github.com/alexrios/vizctl/internal/speclint"
 	"github.com/alexrios/vizctl/internal/tokens"
@@ -717,7 +718,7 @@ func (s *server) handle(method string, params jsontext.Value) (any, *rpcError) {
 				{
 					"uri":         appURI,
 					"name":        "vizctl",
-					"description": "Interactive MCP App UI for vizctl named profiles, palette/CVD validation, Vega-Lite charts, Excalidraw & D2 previews, and active tokens.",
+					"description": "Interactive MCP App UI for vizctl named profiles, palette/CVD validation, Vega-Lite charts, Excalidraw, D2 & Iso 2.5D previews, and active tokens.",
 					"mimeType":    appMimeType,
 					"_meta": map[string]any{
 						"ui": map[string]any{
@@ -872,7 +873,10 @@ func (s *server) buildToolsList() map[string]any {
 				"description": "2.5D isometric JSON spec string or file path (v1 single-state scene or v2 multi-state steps[]; optional, defaults to built-in checkout cache-aside demo).",
 				"type":        "string",
 			},
-			"profile": profileProp,
+			"profile": map[string]any{
+				"description": "Accepted for tool-schema consistency; Iso 2.5D uses its built-in WCAG-checked light/dark palettes rather than named token profiles.",
+				"type":        "string",
+			},
 		},
 	}
 	selectProfileSchema := map[string]any{
@@ -934,7 +938,7 @@ func (s *server) buildToolsList() map[string]any {
 		makeTool(
 			"open_vizctl",
 			"vizctl",
-			"Open the interactive vizctl UI (named profiles, palette validator, chart/Excalidraw/D2 previews, token browser) in the side pane or sidebar.",
+			"Open the interactive vizctl UI (named profiles, palette validator, chart/Excalidraw/D2/Iso 2.5D previews, token browser) in the side pane or sidebar.",
 			paletteSchema,
 			paneMeta,
 		),
@@ -992,7 +996,7 @@ func (s *server) buildToolsList() map[string]any {
 
 func (s *server) vizctlVersionString() string {
 	return fmt.Sprintf(
-		"vizctl %s (godraw %s, vego %s, d2 %s)",
+		"vizctl %s (godraw %s, vego %s, d2 %s, iso 2.5d)",
 		s.version,
 		excalidraw.GodrawVersion(),
 		chartrender.VegoVersion(),
@@ -1345,7 +1349,7 @@ func renderExcalidraw(args map[string]any) *excalidrawResult {
 	lintRaw := joinOutput(lintOut, lintErr)
 	lintOK, items := parseMultiFileLint(lintOut, lintRaw, lintCode)
 
-	rOut, rErr, rCode := runInProcess(excalidraw.Run, scenePath, "-o", svgPath, "--no-lint", "--no-leak-check")
+	rOut, rErr, rCode := runInProcess(excalidraw.Run, scenePath, "-o", svgPath, "--no-lint")
 	if rCode != 0 {
 		return &excalidrawResult{
 			Title:       title,
@@ -1448,7 +1452,7 @@ func renderD2(args map[string]any) *d2Result {
 	if sketch {
 		renderArgs = append(renderArgs, "--sketch")
 	}
-	renderArgs = append(renderArgs, "--no-lint", "--no-leak-check")
+	renderArgs = append(renderArgs, "--no-lint")
 	rOut, rErr, rCode := runInProcess(d2render.Run, renderArgs...)
 	if rCode != 0 {
 		return &d2Result{
@@ -1533,11 +1537,16 @@ func renderIso(args map[string]any) *isoResult {
 		trimmed := strings.TrimSpace(s)
 		if !strings.HasPrefix(trimmed, "{") && !strings.Contains(trimmed, "\n") {
 			if info, err := os.Stat(trimmed); err == nil && !info.IsDir() {
-				if b, err := os.ReadFile(trimmed); err == nil {
-					specJSON = string(b)
-				} else {
-					specJSON = s
+				b, err := os.ReadFile(trimmed)
+				if err != nil {
+					return &isoResult{
+						Title:       "2.5D Iso diagram",
+						SpecJSON:    trimmed,
+						LintItems:   []lintItem{},
+						RenderError: fmt.Sprintf("read spec file %q: %v", trimmed, err),
+					}
 				}
+				specJSON = string(b)
 			} else {
 				specJSON = s
 			}
@@ -1553,6 +1562,36 @@ func renderIso(args map[string]any) *isoResult {
 			SpecJSON:    specJSON,
 			LintItems:   []lintItem{},
 			RenderError: err.Error(),
+		}
+	}
+
+	if tmpDir, err := os.MkdirTemp("", "vizctl-mcp-iso-*"); err != nil {
+		return &isoResult{
+			Title:       cmp.Or(spec.Title, "2.5D Iso diagram"),
+			SpecJSON:    specJSON,
+			LintItems:   []lintItem{},
+			RenderError: fmt.Sprintf("leak-check temp dir: %v", err),
+		}
+	} else {
+		defer func() { _ = os.RemoveAll(tmpDir) }()
+		specPath := filepath.Join(tmpDir, "spec.iso.json")
+		if err := os.WriteFile(specPath, []byte(specJSON), 0o600); err != nil {
+			return &isoResult{
+				Title:       cmp.Or(spec.Title, "2.5D Iso diagram"),
+				SpecJSON:    specJSON,
+				LintItems:   []lintItem{},
+				RenderError: fmt.Sprintf("leak-check stage spec: %v", err),
+			}
+		}
+		lcOut, lcErr, lcCode := runInProcess(leakcheck.Run, specPath)
+		if lcCode != 0 {
+			msg := cmp.Or(strings.TrimSpace(lcErr), strings.TrimSpace(lcOut), "leak-check blocked preview")
+			return &isoResult{
+				Title:       cmp.Or(spec.Title, "2.5D Iso diagram"),
+				SpecJSON:    specJSON,
+				LintItems:   []lintItem{},
+				RenderError: "leak-check failed: " + msg,
+			}
 		}
 	}
 
@@ -1875,6 +1914,9 @@ func (s *server) handleToolCall(name string, args map[string]any) map[string]any
 			Iso:               isoRes,
 		}
 		text := fmt.Sprintf("2.5D Iso rendered: %s (%d B, lint ok: %v)", isoRes.Title, len(isoRes.SVG), isoRes.LintOK)
+		if len(isoRes.Steps) > 1 {
+			text = fmt.Sprintf("2.5D Iso rendered: %s (%d steps, %d B, lint ok: %v)", isoRes.Title, len(isoRes.Steps), len(isoRes.SVG), isoRes.LintOK)
+		}
 		if isoRes.RenderError != "" {
 			text = "2.5D Iso render error: " + isoRes.RenderError
 		}

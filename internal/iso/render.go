@@ -27,13 +27,14 @@ Lint, leak-check, and render a 2.5D isometric architecture specification into a
 single self-contained, offline, embeddable HTML file (plus optional 1x PNG preview).
 
 Flags:
-  -o, --output <file>        Output HTML file path (required)
+  -o, --output, --out <file> Output HTML file path (required)
   --embed                    Render compact chrome for <iframe> embedding
   --preview-1x <file.png>    Also write a <= 700 px pure-Go 1x verification PNG
   --step <index>             Step index to rasterize for --preview-1x (default 0)
   --strict                   Fail on lint warnings as well as errors
-  --skip-lint                Skip structural/semiotic lint checks (I1..I4)
-  --skip-leak-check          Skip pre-publish leak-check scan
+  --no-lint, --skip-lint     Skip structural/semiotic lint checks (I1..I4)
+  --no-leak-check, --skip-leak-check
+                             Skip pre-publish leak-check scan
   --deny-list <file>         Optional deny-list passed to leak-check
   --allow-host <host>        Allow an additional URL host in leak-check (repeatable)
 `
@@ -326,7 +327,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		case arg == "-h" || arg == "--help":
 			_, _ = io.WriteString(stdout, renderUsageText)
 			return 0
-		case arg == "-o" || arg == "--output":
+		case arg == "-o" || arg == "--output" || arg == "--out":
 			if i+1 >= len(args) {
 				_, _ = fmt.Fprintln(stderr, "vizctl render-iso: -o requires a file path")
 				return 2
@@ -335,6 +336,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			outputPath = args[i]
 		case strings.HasPrefix(arg, "--output="):
 			outputPath = strings.TrimPrefix(arg, "--output=")
+		case strings.HasPrefix(arg, "--out="):
+			outputPath = strings.TrimPrefix(arg, "--out=")
 		case arg == "--embed":
 			embedMode = true
 		case arg == "--preview-1x":
@@ -368,9 +371,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			stepIdx = v
 		case arg == "--strict":
 			strict = true
-		case arg == "--skip-lint":
+		case arg == "--skip-lint" || arg == "--no-lint":
 			skipLint = true
-		case arg == "--skip-leak-check":
+		case arg == "--skip-leak-check" || arg == "--no-leak-check":
 			skipLeak = true
 		case arg == "--deny-list":
 			if i+1 >= len(args) {
@@ -407,12 +410,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	data, err := os.ReadFile(inputPath)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
-		return 1
+		return 2
 	}
 	spec, err := ParseSpec(data)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
-		return 1
+		return 2
 	}
 
 	steps := spec.ResolveSteps()
@@ -437,17 +440,42 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err != nil {
+	outDir := filepath.Dir(outputPath)
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
 		return 1
 	}
-	if err := os.WriteFile(outputPath, htmlBytes, 0o644); err != nil {
+
+	// Stage HTML in a temp file so a failed leak-check never leaves leaked output at outputPath.
+	tmpFile, err := os.CreateTemp(outDir, ".vizctl-iso-*.html")
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
+		return 1
+	}
+	tmpPath := tmpFile.Name()
+	keepTmp := false
+	defer func() {
+		if !keepTmp {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if _, err := tmpFile.Write(htmlBytes); err != nil {
+		_ = tmpFile.Close()
+		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
+		return 1
+	}
+	if err := tmpFile.Chmod(0o644); err != nil {
+		_ = tmpFile.Close()
+		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
+		return 1
+	}
+	if err := tmpFile.Close(); err != nil {
 		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
 		return 1
 	}
 
 	if !skipLeak {
-		leakArgs := []string{inputPath, outputPath}
+		leakArgs := []string{inputPath, tmpPath}
 		if denyList != "" {
 			leakArgs = append(leakArgs, "--deny-list", denyList)
 		}
@@ -460,6 +488,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			return code
 		}
 	}
+
+	if err := os.Rename(tmpPath, outputPath); err != nil {
+		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
+		return 1
+	}
+	keepTmp = true
 
 	if previewPath != "" {
 		previewVC := vc

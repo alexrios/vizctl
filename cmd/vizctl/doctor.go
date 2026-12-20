@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -41,7 +42,32 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stdout, "[info] named profiles: %s\n", strings.Join(profiles, ", "))
 	}
 	checkSkills(stdout)
+	checkBinaryShadow(stdout)
 	return 0
+}
+
+func checkBinaryShadow(w io.Writer) {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return
+	}
+	localBin := filepath.Join(home, ".local", "bin", "vizctl")
+	info, err := os.Lstat(localBin)
+	if err != nil {
+		return
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		_, _ = fmt.Fprintf(w, "[warn] binary shadow: %s is a regular file copy, not a symlink (run `mise run install` to avoid stale versions)\n", localBin)
+	}
+	if found, err := exec.LookPath("vizctl"); err == nil {
+		if self, err := os.Executable(); err == nil {
+			rf, errF := filepath.EvalSymlinks(found)
+			rs, errS := filepath.EvalSymlinks(self)
+			if errF == nil && errS == nil && rf != rs {
+				_, _ = fmt.Fprintf(w, "[warn] PATH vizctl (%s -> %s) differs from current executable (%s)\n", found, rf, rs)
+			}
+		}
+	}
 }
 
 func checkConfigFile(w io.Writer, name, envName string) {

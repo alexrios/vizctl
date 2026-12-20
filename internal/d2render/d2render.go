@@ -145,7 +145,7 @@ func D2Version() string {
 const usageText = `Uso:
   vizctl render-d2 <diagram.d2> [flags]
 
-Executa lint-d2 (D1..D7), leak-check e renderização D2 offline (em Go puro,
+Executa lint-d2 (D1, D2, D4..D7, D9), leak-check e renderização D2 offline (em Go puro,
 sem binário externo d2) em SVG/PNG (mais preview 1x opcional) em uma única chamada.
 
 Saídas (ao menos um -o/--out, --preview-1x ou --preview é obrigatório):
@@ -163,7 +163,7 @@ Flags do D2:
       --timeout MS       Tempo limite em milissegundos (padrão: 30000)
 
 Gates de qualidade e segurança (ligados por padrão):
-      --no-lint          Pula validação automática lint-d2 (D1..D7) antes do render
+      --no-lint          Pula validação automática lint-d2 (D1, D2, D4..D7, D9) antes do render
       --no-leak-check    Pula varredura automática leak-check no .d2 e nos SVGs gerados
       --deny-list FILE   Arquivo de termos proibidos para o leak-check (fora dos alvos)
       --allow-host HOST  Host adicional permitido no leak-check (repetível)

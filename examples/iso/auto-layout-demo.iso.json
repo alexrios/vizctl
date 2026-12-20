@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "layout": "auto",
+  "title": "Order Event Fan-Out (Auto-Layout)",
+  "summary": "All coordinates omitted; deterministic topological auto-layout places ingestion, core API, Kafka bus, and downstream workers left-to-right.",
+  "metrics": [
+    { "label": "Intake p95", "value": "32 ms", "tone": "ok" },
+    { "label": "Throughput", "value": "1.8k evt/s", "tone": "neutral" },
+    { "label": "Lag", "value": "140 ms", "tone": "warn" }
+  ],
+  "legend": [
+    { "kind": "sync", "label": "Sync RPC / HTTPS / SQL" },
+    { "kind": "async", "label": "Async event fan-out" },
+    { "kind": "added", "label": "New consumer service" }
+  ],
+  "scene": {
+    "zones": [
+      { "id": "platform", "label": "Commerce Platform", "members": ["orders", "orders-db", "bus", "billing", "notify"] }
+    ],
+    "entities": [
+      { "id": "client",    "kind": "client",   "label": "Web & Mobile",    "sublabel": "Customers",         "detail": "Places orders via HTTPS." },
+      { "id": "gw",        "kind": "lb",       "label": "API Gateway",     "sublabel": "TLS · Rate limit",  "detail": "Validates JWT and enforces per-tenant quotas." },
+      { "id": "orders",    "kind": "service",  "label": "Orders API",      "sublabel": "Go · 2 replicas",   "replicas": 2, "badge": { "text": "p95 32ms", "tone": "ok" }, "detail": "Writes order and outbox row atomically." },
+      { "id": "orders-db", "kind": "db",       "label": "Orders DB",       "sublabel": "Postgres 16",       "detail": "Stores canonical orders and outbox table." },
+      { "id": "bus",       "kind": "queue",    "label": "Event Bus",       "sublabel": "Kafka · 6 part.",   "detail": "Publishes OrderCreated for parallel consumers." },
+      { "id": "billing",   "kind": "service",  "label": "Billing Worker",  "sublabel": "Idempotent",        "replicas": 2, "detail": "Charges cards via external PSP." },
+      { "id": "notify",    "kind": "service",  "label": "Notify Worker",   "sublabel": "Email · Push",      "delta": "added", "detail": "Dispatches order confirmation alerts." },
+      { "id": "psp",       "kind": "external", "label": "External PSP",    "sublabel": "Acquirer API",      "badge": { "text": "420ms p95", "tone": "warn" }, "detail": "Third-party card processing endpoint." }
+    ],
+    "links": [
+      { "id": "c-gw",   "from": "client",  "to": "gw",        "protocol": "HTTPS", "style": "sync" },
+      { "id": "gw-o",   "from": "gw",      "to": "orders",    "protocol": "gRPC",  "style": "sync" },
+      { "id": "o-db",   "from": "orders",  "to": "orders-db", "protocol": "SQL",   "style": "sync" },
+      { "id": "o-bus",  "from": "orders",  "to": "bus",       "protocol": "Event", "style": "async" },
+      { "id": "b-bill", "from": "bus",     "to": "billing",   "protocol": "Pull",  "style": "async" },
+      { "id": "b-not",  "from": "bus",     "to": "notify",    "protocol": "Pull",  "style": "async" },
+      { "id": "bl-psp", "from": "billing", "to": "psp",       "protocol": "HTTPS", "style": "sync" }
+    ],
+    "flows": [
+      { "id": "intake",  "label": "Order intake",   "route": ["c-gw", "gw-o", "o-db"],           "tone": "primary",   "rate": 0.75, "bounce": true },
+      { "id": "billing", "label": "Billing charge", "route": ["o-bus", "b-bill", "bl-psp"],      "tone": "secondary", "rate": 0.55, "bounce": false },
+      { "id": "notify",  "label": "Notifications",  "route": ["o-bus", "b-not"],                 "tone": "ok",        "rate": 0.65, "bounce": false }
+    ]
+  }
+}

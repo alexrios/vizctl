@@ -1,0 +1,1146 @@
+<!doctype html>
+<html lang="{{.Lang}}" data-theme="light"{{if .Embed}} data-embed="1"{{end}}>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{.Title}}</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #F6F1E9;
+      --surface: #FFFDF9;
+      --surface-2: #EFE9DF;
+      --ink: #231F1B;
+      --ink-muted: #5C554C;
+      --border: #D6CCB9;
+      --primary: #006BA6;
+      --secondary: #C95100;
+      --ok: #007052;
+      --warn: #9A5400;
+      --danger: #B42318;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+    html[data-theme="dark"] {
+      --bg: #11161D;
+      --surface: #1A212B;
+      --surface-2: #151C25;
+      --ink: #F4F0EA;
+      --ink-muted: #C9C1B6;
+      --border: #333B46;
+      --primary: #63B8E8;
+      --secondary: #F59E0B;
+      --ok: #34D399;
+      --warn: #FBBF24;
+      --danger: #F87171;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .viz-root {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    html[data-embed="1"] .viz-root {
+      max-width: none;
+      padding: 10px 12px;
+      gap: 10px;
+    }
+    html[data-embed="1"] .viz-hdr { display: none; }
+
+    .viz-hdr {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    .viz-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+    .viz-summary {
+      margin: 4px 0 0;
+      color: var(--ink-muted);
+      font-size: 13.5px;
+    }
+    .viz-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .viz-metric {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      min-width: 86px;
+    }
+    .viz-metric-label {
+      display: block;
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+    }
+    .viz-metric-value {
+      display: block;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+    }
+    .viz-metric[data-tone="ok"] .viz-metric-value { color: var(--ok); }
+    .viz-metric[data-tone="warn"] .viz-metric-value { color: var(--warn); }
+    .viz-metric[data-tone="danger"] .viz-metric-value { color: var(--danger); }
+
+    .viz-stepper {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+    }
+    .viz-step-nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .viz-step-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .viz-step-pill {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-muted);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .viz-step-pill:hover { border-color: var(--primary); color: var(--ink); }
+    .viz-step-pill[aria-current="step"] {
+      border-color: var(--primary);
+      background: var(--surface-2);
+      color: var(--ink);
+      box-shadow: inset 0 0 0 1px var(--primary);
+    }
+    .viz-step-num {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--surface-2);
+      color: var(--ink-muted);
+    }
+    .viz-step-pill[aria-current="step"] .viz-step-num {
+      background: var(--primary);
+      color: #FFFFFF;
+    }
+    html[data-theme="dark"] .viz-step-pill[aria-current="step"] .viz-step-num {
+      color: #0D141C;
+    }
+    .viz-step-counter {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      padding: 0 4px;
+    }
+    .viz-changes {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .viz-changes[hidden] { display: none; }
+    .viz-change-chip {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .viz-change-chip[data-change="added"] {
+      background: #E4F5EE;
+      border-color: #007052;
+      color: #005A42;
+    }
+    .viz-change-chip[data-change="modified"] {
+      background: #E5F2FA;
+      border-color: #006BA6;
+      color: #005585;
+    }
+    .viz-change-chip[data-change="removed"] {
+      background: #EFE9DF;
+      border-color: #7A7063;
+      color: #4A443C;
+    }
+    .viz-change-chip[data-change="fault"] {
+      background: #FDECEC;
+      border-color: #B42318;
+      color: #912018;
+    }
+    html[data-theme="dark"] .viz-change-chip[data-change="added"] {
+      background: #0D2B22;
+      border-color: #34D399;
+      color: #6EE7B7;
+    }
+    html[data-theme="dark"] .viz-change-chip[data-change="modified"] {
+      background: #102638;
+      border-color: #63B8E8;
+      color: #8DD0F5;
+    }
+    html[data-theme="dark"] .viz-change-chip[data-change="removed"] {
+      background: #222933;
+      border-color: #6B7280;
+      color: #CBD5E1;
+    }
+    html[data-theme="dark"] .viz-change-chip[data-change="fault"] {
+      background: #331515;
+      border-color: #F87171;
+      color: #FCA5A5;
+    }
+
+    .viz-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .viz-chips, .viz-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .viz-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .viz-btn:hover:not(:disabled) { border-color: var(--primary); }
+    .viz-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .viz-btn[aria-pressed="true"] {
+      border-color: var(--primary);
+      background: var(--surface-2);
+      box-shadow: inset 0 0 0 1px var(--primary);
+    }
+    .viz-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      background: var(--primary);
+    }
+    .viz-dot[data-tone="secondary"] { background: var(--secondary); }
+    .viz-dot[data-tone="ok"] { background: var(--ok); }
+    .viz-dot[data-tone="warn"] { background: var(--warn); }
+    .viz-dot[data-tone="danger"] { background: var(--danger); }
+
+    .viz-stage-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 260px;
+      gap: 12px;
+      align-items: stretch;
+    }
+    @media (max-width: 780px) {
+      .viz-stage-grid { grid-template-columns: 1fr; }
+    }
+    .viz-canvas-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 280px;
+    }
+    .viz-step-pane {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .viz-step-pane[hidden] { display: none; }
+    .viz-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      max-height: 560px;
+      user-select: none;
+    }
+    .viz-svg .iso-packets,
+    .viz-svg .iso-shadow,
+    .viz-svg .iso-grid,
+    .viz-svg .iso-link-casing,
+    .viz-svg .iso-rim-highlight,
+    .viz-svg .iso-screen-glare {
+      pointer-events: none;
+    }
+    .viz-svg [data-entity-id], .viz-svg [data-link-id] {
+      cursor: pointer;
+      transition: opacity 160ms ease;
+    }
+    .viz-svg .iso-entity-body {
+      pointer-events: bounding-box;
+      outline: none;
+    }
+    .viz-svg [data-entity-id]:focus,
+    .viz-svg [data-link-id]:focus {
+      outline: none;
+    }
+    .viz-svg .iso-entity-body:hover {
+      filter: drop-shadow(0 0 6px rgba(0, 107, 166, 0.50));
+    }
+    .viz-svg .iso-entity-body.is-selected,
+    .viz-svg .iso-entity-body:focus-visible {
+      filter: drop-shadow(0 0 9px rgba(0, 107, 166, 0.78))
+              drop-shadow(0 0 2.5px rgba(0, 107, 166, 0.90));
+    }
+    html[data-theme="dark"] .viz-svg .iso-entity-body:hover {
+      filter: drop-shadow(0 0 7px rgba(245, 185, 66, 0.58));
+    }
+    html[data-theme="dark"] .viz-svg .iso-entity-body.is-selected,
+    html[data-theme="dark"] .viz-svg .iso-entity-body:focus-visible {
+      filter: drop-shadow(0 0 10px rgba(245, 185, 66, 0.85))
+              drop-shadow(0 0 3px rgba(251, 191, 36, 0.95));
+    }
+    .viz-svg .iso-link:hover {
+      filter: drop-shadow(0 0 4px rgba(0, 107, 166, 0.55));
+    }
+    .viz-svg .iso-link.is-selected,
+    .viz-svg .iso-link:focus-visible {
+      filter: drop-shadow(0 0 5px rgba(0, 107, 166, 0.88));
+      stroke: var(--primary);
+      stroke-width: 2.9;
+    }
+    html[data-theme="dark"] .viz-svg .iso-link:hover {
+      filter: drop-shadow(0 0 5px rgba(245, 185, 66, 0.65));
+    }
+    html[data-theme="dark"] .viz-svg .iso-link.is-selected,
+    html[data-theme="dark"] .viz-svg .iso-link:focus-visible {
+      filter: drop-shadow(0 0 6px rgba(245, 185, 66, 0.92));
+      stroke: #F5B942;
+      stroke-width: 2.9;
+    }
+    .viz-svg .is-dimmed { opacity: 0.22; }
+
+    /* Dark-mode SVG overrides matching DarkPalette */
+    html[data-theme="dark"] .iso-canvas-bg { fill: #11161D; }
+    html[data-theme="dark"] .iso-grid { stroke: #222B37; }
+    html[data-theme="dark"] .iso-zone-fill { fill: #1A212B; stroke: #6B7280; }
+    html[data-theme="dark"] .iso-zone-label { fill: #C9C1B6; }
+    html[data-theme="dark"] .iso-shadow { fill: #020408; fill-opacity: 0.36; }
+    html[data-theme="dark"] .iso-link-casing { stroke: #11161D; }
+    html[data-theme="dark"] .iso-link-sync { stroke: #CFC8BE; }
+    html[data-theme="dark"] .iso-arrowhead-sync { fill: #CFC8BE; }
+    html[data-theme="dark"] .iso-link-async { stroke: #63B8E8; }
+    html[data-theme="dark"] .iso-arrowhead-async { fill: #63B8E8; }
+    html[data-theme="dark"] .iso-pill-bg,
+    html[data-theme="dark"] .iso-label-bg { fill: #1C232D; stroke: #444D5A; }
+    html[data-theme="dark"] .iso-pill-text,
+    html[data-theme="dark"] .iso-label-text { fill: #F4F0EA; }
+    html[data-theme="dark"] .iso-sublabel-text { fill: #C9C1B6; }
+    html[data-theme="dark"] .iso-badge-bg.iso-badge-tone-neutral { fill: #222933; stroke: #5A6370; }
+    html[data-theme="dark"] .iso-badge-text.iso-badge-tone-neutral { fill: #E8E2D9; }
+    html[data-theme="dark"] .iso-badge-bg.iso-badge-tone-ok { fill: #0D2B22; stroke: #34D399; }
+    html[data-theme="dark"] .iso-badge-text.iso-badge-tone-ok { fill: #6EE7B7; }
+    html[data-theme="dark"] .iso-badge-bg.iso-badge-tone-warn { fill: #2E210A; stroke: #FBBF24; }
+    html[data-theme="dark"] .iso-badge-text.iso-badge-tone-warn { fill: #FCD34D; }
+    html[data-theme="dark"] .iso-badge-bg.iso-badge-tone-danger { fill: #331515; stroke: #F87171; }
+    html[data-theme="dark"] .iso-badge-text.iso-badge-tone-danger { fill: #FCA5A5; }
+    html[data-theme="dark"] .iso-badge-bg.iso-badge-tone-primary { fill: #102638; stroke: #63B8E8; }
+    html[data-theme="dark"] .iso-badge-text.iso-badge-tone-primary { fill: #8DD0F5; }
+    html[data-theme="dark"] .iso-badge-bg.iso-badge-tone-secondary { fill: #331E0E; stroke: #F59E0B; }
+    html[data-theme="dark"] .iso-badge-text.iso-badge-tone-secondary { fill: #FBBF24; }
+    html[data-theme="dark"] .iso-delta-badge { stroke: #11161D; }
+    html[data-theme="dark"] .iso-client-screen { fill: #1E2530; }
+    html[data-theme="dark"] .iso-icon-fill { stroke: #F4F0EA; }
+    html[data-theme="dark"] .iso-icon-stroke { stroke: #F4F0EA; }
+    html[data-theme="dark"] .iso-rim-highlight { stroke: #FFFFFF; stroke-opacity: 0.25; }
+    html[data-theme="dark"] .iso-kind-client.iso-face-top { fill: #6F4E1E; stroke: #F6DF9F; }
+    html[data-theme="dark"] .iso-kind-client.iso-face-left { fill: #553A14; stroke: #F6DF9F; }
+    html[data-theme="dark"] .iso-kind-client.iso-face-right { fill: #3F2A0C; stroke: #F6DF9F; }
+    html[data-theme="dark"] .iso-kind-lb.iso-face-top { fill: #244A7E; stroke: #9CC5F4; }
+    html[data-theme="dark"] .iso-kind-lb.iso-face-left { fill: #1B375F; stroke: #9CC5F4; }
+    html[data-theme="dark"] .iso-kind-lb.iso-face-right { fill: #142947; stroke: #9CC5F4; }
+    html[data-theme="dark"] .iso-kind-service.iso-face-top { fill: #1C4F6E; stroke: #8FD0F0; }
+    html[data-theme="dark"] .iso-kind-service.iso-face-left { fill: #143A52; stroke: #8FD0F0; }
+    html[data-theme="dark"] .iso-kind-service.iso-face-right { fill: #0F2C3F; stroke: #8FD0F0; }
+    html[data-theme="dark"] .iso-kind-db.iso-face-top { fill: #4B3577; stroke: #D9CDF6; }
+    html[data-theme="dark"] .iso-kind-db.iso-face-left { fill: #39275C; stroke: #D9CDF6; }
+    html[data-theme="dark"] .iso-kind-cache.iso-face-top { fill: #165E4B; stroke: #9DE2C7; }
+    html[data-theme="dark"] .iso-kind-cache.iso-face-left { fill: #104738; stroke: #9DE2C7; }
+    html[data-theme="dark"] .iso-kind-cache.iso-face-right { fill: #0B362B; stroke: #9DE2C7; }
+    html[data-theme="dark"] .iso-kind-queue.iso-face-top { fill: #7A421B; stroke: #F8C89B; }
+    html[data-theme="dark"] .iso-kind-queue.iso-face-left { fill: #5D3112; stroke: #F8C89B; }
+    html[data-theme="dark"] .iso-kind-queue.iso-face-right { fill: #46230B; stroke: #F8C89B; }
+    html[data-theme="dark"] .iso-kind-external.iso-face-top { fill: #242B35; stroke: #9BA3AE; }
+    html[data-theme="dark"] .iso-kind-external.iso-face-left { fill: #1A2028; stroke: #9BA3AE; }
+    html[data-theme="dark"] .iso-kind-external.iso-face-right { fill: #14181F; stroke: #9BA3AE; }
+    html[data-theme="dark"] .iso-accent-stroke { stroke: #E2DDD5; }
+
+    .viz-inspector {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .viz-inspector-kicker {
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+    }
+    .viz-inspector-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .viz-inspector-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .viz-tag {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+    }
+    .viz-inspector-body {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink);
+    }
+    .viz-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      font-size: 12px;
+      color: var(--ink-muted);
+      padding-top: 2px;
+    }
+    .viz-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .viz-swatch-line {
+      width: 22px;
+      height: 0;
+      border-top: 2.5px solid var(--ink);
+      display: inline-block;
+    }
+    .viz-swatch-line[data-kind="async"] {
+      border-top-style: dashed;
+      border-top-color: var(--primary);
+    }
+    .viz-swatch-badge {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      font-size: 11px;
+      font-weight: 700;
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--primary);
+    }
+    .viz-swatch-badge[data-kind="added"] { background: var(--ok); }
+    .viz-swatch-badge[data-kind="modified"] { background: var(--primary); }
+    .viz-swatch-badge[data-kind="removed"] { background: #6B7280; }
+    .viz-swatch-badge[data-kind="fault"] { background: var(--danger); }
+  </style>
+</head>
+<body>
+  <main class="viz-root" id="viz-root">
+    <header class="viz-hdr">
+      <div>
+        <h1 class="viz-title" id="viz-title">{{.Title}}</h1>
+        <p class="viz-summary" id="viz-summary"{{if not .Summary}} hidden{{end}}>{{.Summary}}</p>
+      </div>
+      <div class="viz-metrics" id="viz-metrics" aria-label="{{.UI.MetricsAria}}"{{if not .Metrics}} hidden{{end}}>
+        {{range .Metrics}}
+        <div class="viz-metric" data-tone="{{.Tone}}">
+          <span class="viz-metric-label">{{.Label}}</span>
+          <span class="viz-metric-value">{{.Value}}</span>
+        </div>
+        {{end}}
+      </div>
+    </header>
+
+    {{if .MultiStep}}
+    <nav class="viz-stepper" id="viz-stepper" aria-label="{{.UI.StepsAria}}">
+      <div class="viz-step-nav">
+        <button class="viz-btn" type="button" id="viz-prev-btn" disabled>← {{.UI.Prev}}</button>
+        <div class="viz-step-pills" id="viz-step-pills">
+          {{range .Steps}}
+          <button class="viz-step-pill" type="button" data-step-btn="{{.Index}}"{{if .Active}} aria-current="step"{{end}}>
+            <span class="viz-step-num">{{.Number}}</span><span>{{.Label}}</span>
+          </button>
+          {{end}}
+        </div>
+        <button class="viz-btn" type="button" id="viz-next-btn">{{.UI.Next}} →</button>
+      </div>
+      <span class="viz-step-counter" id="viz-step-counter">{{.UI.Step}} 1 {{.UI.Of}} {{.StepCount}}</span>
+    </nav>
+    <div class="viz-changes" id="viz-changes" aria-label="{{.UI.ChangesAria}}"{{if not .Changes}} hidden{{end}}>
+      {{range .Changes}}
+      <span class="viz-change-chip" data-change="{{.Kind}}">{{.Text}}</span>
+      {{end}}
+    </div>
+    {{end}}
+
+    <div class="viz-toolbar">
+      <div class="viz-chips" id="viz-flow-chips">
+        {{if .HasFlows}}
+        <button class="viz-btn" type="button" data-flow-filter="all" aria-pressed="true">{{.UI.AllFlows}}</button>
+        {{range .Flows}}
+        <button class="viz-btn" type="button" data-flow-filter="{{.ID}}" aria-pressed="false">
+          <span class="viz-dot" data-tone="{{.Tone}}"></span>{{.Label}}
+        </button>
+        {{end}}
+        {{end}}
+      </div>
+      <div class="viz-actions">
+        <button class="viz-btn" type="button" id="viz-play-btn" aria-pressed="true"{{if not .HasFlows}} hidden{{end}}>{{.UI.Pause}}</button>
+        <button class="viz-btn" type="button" id="viz-theme-btn" aria-pressed="false">{{.UI.Dark}}</button>
+      </div>
+    </div>
+
+    <section class="viz-stage-grid">
+      <div class="viz-canvas-wrap" id="viz-canvas-wrap">
+        {{range .Steps}}
+        <div class="viz-step-pane" data-step-index="{{.Index}}"{{if not .Active}} hidden{{end}}>
+          {{.SVG}}
+        </div>
+        {{end}}
+      </div>
+      <aside class="viz-inspector" id="viz-inspector" aria-live="polite">
+        <span class="viz-inspector-kicker" id="ins-kicker">{{.UI.Inspector}}</span>
+        <h2 class="viz-inspector-title" id="ins-title">{{.Title}}</h2>
+        <div class="viz-inspector-meta" id="ins-meta"></div>
+        <p class="viz-inspector-body" id="ins-body">{{.UI.InspectorHint}}</p>
+      </aside>
+    </section>
+
+    <footer class="viz-legend" id="viz-legend" aria-label="{{.UI.LegendAria}}"{{if not .Legend}} hidden{{end}}>
+      {{range .Legend}}
+      <span class="viz-legend-item">
+        {{if or (eq .Kind "sync") (eq .Kind "async")}}
+        <span class="viz-swatch-line" data-kind="{{.Kind}}"></span>
+        {{else if or (eq .Kind "added") (eq .Kind "modified") (eq .Kind "removed") (eq .Kind "fault")}}
+        <span class="viz-swatch-badge" data-kind="{{.Kind}}">{{if eq .Kind "added"}}+{{else if eq .Kind "modified"}}~{{else if eq .Kind "removed"}}-{{else}}×{{end}}</span>
+        {{else}}
+        <span class="viz-dot" data-tone="{{.Kind}}"></span>
+        {{end}}
+        <span>{{.Label}}</span>
+      </span>
+      {{end}}
+    </footer>
+  </main>
+
+  <script type="application/json" id="viz-data">{{.DataJSON}}</script>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      if (params.get("embed") === "1") {
+        document.documentElement.setAttribute("data-embed", "1");
+      }
+      var themeParam = params.get("theme");
+      if (themeParam === "dark" || themeParam === "light") {
+        document.documentElement.setAttribute("data-theme", themeParam);
+      } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.setAttribute("data-theme", "dark");
+      }
+
+      var raw = document.getElementById("viz-data");
+      var spec = raw ? JSON.parse(raw.textContent || "{}") : {};
+      var ui = spec.ui || {
+        allFlows: "All flows",
+        pause: "Pause",
+        play: "Play",
+        dark: "Dark",
+        light: "Light",
+        inspector: "Inspector",
+        inspectorHint: "Click or focus any component or link in the diagram to inspect its role, protocol, and notes.",
+        prev: "Prev",
+        next: "Next",
+        component: "Component",
+        link: "Link",
+        noNotes: "No extra notes provided.",
+        connectsTpl: "Connects %s to %s.",
+        replicas: "replicas",
+        delta: "delta",
+        step: "Step",
+        of: "of"
+      };
+      var steps = Array.isArray(spec.steps) && spec.steps.length > 0
+        ? spec.steps
+        : [{ index: 0, id: "step-1", label: "", title: spec.title || "", summary: spec.summary || "", metrics: spec.metrics || [], legend: spec.legend || [], changes: [], scene: spec.scene || { entities: [], links: [], flows: [] } }];
+
+      // Display 1-based step numbers inside step pills.
+      document.querySelectorAll(".viz-step-pill").forEach(function (btn) {
+        var idx = parseInt(btn.getAttribute("data-step-btn") || "0", 10);
+        var numEl = btn.querySelector(".viz-step-num");
+        if (numEl) numEl.textContent = String(idx + 1);
+      });
+
+      var titleEl = document.getElementById("viz-title");
+      var summaryEl = document.getElementById("viz-summary");
+      var metricsEl = document.getElementById("viz-metrics");
+      var changesEl = document.getElementById("viz-changes");
+      var flowChipsEl = document.getElementById("viz-flow-chips");
+      var legendEl = document.getElementById("viz-legend");
+      var canvasWrap = document.getElementById("viz-canvas-wrap");
+      var prevBtn = document.getElementById("viz-prev-btn");
+      var nextBtn = document.getElementById("viz-next-btn");
+      var counterEl = document.getElementById("viz-step-counter");
+      var playBtn = document.getElementById("viz-play-btn");
+      var themeBtn = document.getElementById("viz-theme-btn");
+      var insKicker = document.getElementById("ins-kicker");
+      var insTitle = document.getElementById("ins-title");
+      var insMeta = document.getElementById("ins-meta");
+      var insBody = document.getElementById("ins-body");
+
+      var currentStepIdx = 0;
+      var activeSvg = null;
+      var entityByID = {};
+      var linkByID = {};
+      var activeFlow = "all";
+      var packets = [];
+      var rafID = 0;
+      var lastTs = 0;
+
+      var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var playing = !reduceMotion;
+
+      function syncThemeBtn() {
+        if (!themeBtn) return;
+        var dark = document.documentElement.getAttribute("data-theme") === "dark";
+        themeBtn.textContent = dark ? ui.light : ui.dark;
+        themeBtn.setAttribute("aria-pressed", dark ? "true" : "false");
+      }
+      syncThemeBtn();
+      if (themeBtn) {
+        themeBtn.addEventListener("click", function () {
+          var dark = document.documentElement.getAttribute("data-theme") === "dark";
+          document.documentElement.setAttribute("data-theme", dark ? "light" : "dark");
+          syncThemeBtn();
+        });
+      }
+
+      function syncPlayBtn() {
+        if (!playBtn) return;
+        playBtn.textContent = playing ? ui.pause : ui.play;
+        playBtn.setAttribute("aria-pressed", playing ? "true" : "false");
+      }
+      syncPlayBtn();
+      if (playBtn) {
+        playBtn.addEventListener("click", function () {
+          playing = !playing;
+          syncPlayBtn();
+        });
+      }
+
+      function setInspector(kicker, title, tags, body) {
+        insKicker.textContent = kicker;
+        insTitle.textContent = title;
+        insMeta.innerHTML = "";
+        (tags || []).forEach(function (t) {
+          var span = document.createElement("span");
+          span.className = "viz-tag";
+          span.textContent = t;
+          insMeta.appendChild(span);
+        });
+        insBody.textContent = body || ui.noNotes;
+      }
+
+      function clearSelection() {
+        if (!activeSvg) return;
+        activeSvg.querySelectorAll(".is-selected").forEach(function (n) { n.classList.remove("is-selected"); });
+      }
+
+      function markSelectedEntity(id) {
+        clearSelection();
+        if (!activeSvg) return;
+        activeSvg.querySelectorAll('.iso-entity-body[data-entity-id="' + id + '"]').forEach(function (n) {
+          n.classList.add("is-selected");
+        });
+      }
+
+      function markSelectedLink(id) {
+        clearSelection();
+        if (!activeSvg) return;
+        activeSvg.querySelectorAll('.iso-link[data-link-id="' + id + '"]').forEach(function (n) {
+          n.classList.add("is-selected");
+        });
+      }
+
+      function selectEntity(id) {
+        var e = entityByID[id];
+        if (!e) return;
+        markSelectedEntity(id);
+        var tags = [e.kind];
+        if (e.replicas && e.replicas > 1) tags.push(ui.replicas + ": " + e.replicas);
+        if (e.delta && e.delta !== "none") tags.push(ui.delta + ": " + e.delta);
+        if (e.badge && e.badge.text) tags.push(e.badge.text);
+        var note = e.detail || e.sublabel || ui.noNotes;
+        setInspector(ui.component, e.label, tags, note);
+      }
+
+      function selectLink(id) {
+        var l = linkByID[id];
+        if (!l) return;
+        markSelectedLink(id);
+        var from = entityByID[l.from] ? entityByID[l.from].label : l.from;
+        var to = entityByID[l.to] ? entityByID[l.to].label : l.to;
+        var tags = [l.style || "sync"];
+        if (l.protocol) tags.push(l.protocol);
+        var fallback = ui.connectsTpl.replace("%s", from).replace("%s", to);
+        setInspector(ui.link, from + " → " + to, tags, l.detail || fallback);
+      }
+
+      if (canvasWrap) {
+        canvasWrap.addEventListener("click", function (ev) {
+          if (!activeSvg || !activeSvg.contains(ev.target)) return;
+          var el = ev.target.closest("[data-entity-id],[data-link-id]");
+          if (!el) {
+            clearSelection();
+            return;
+          }
+          if (el.hasAttribute("data-entity-id")) {
+            selectEntity(el.getAttribute("data-entity-id"));
+          } else if (el.hasAttribute("data-link-id")) {
+            selectLink(el.getAttribute("data-link-id"));
+          }
+        });
+        canvasWrap.addEventListener("keydown", function (ev) {
+          if (ev.key !== "Enter" && ev.key !== " ") return;
+          if (!activeSvg || !activeSvg.contains(ev.target)) return;
+          var el = ev.target.closest("[data-entity-id],[data-link-id]");
+          if (!el) return;
+          ev.preventDefault();
+          if (el.hasAttribute("data-entity-id")) selectEntity(el.getAttribute("data-entity-id"));
+          else if (el.hasAttribute("data-link-id")) selectLink(el.getAttribute("data-link-id"));
+        });
+      }
+
+      function applyFlowFilter(flowID) {
+        activeFlow = flowID;
+        if (flowChipsEl) {
+          flowChipsEl.querySelectorAll("[data-flow-filter]").forEach(function (b) {
+            b.setAttribute("aria-pressed", b.getAttribute("data-flow-filter") === flowID ? "true" : "false");
+          });
+        }
+        if (!activeSvg) return;
+        if (flowID === "all") {
+          activeSvg.querySelectorAll(".is-dimmed").forEach(function (n) { n.classList.remove("is-dimmed"); });
+          return;
+        }
+        var scene = steps[currentStepIdx].scene || {};
+        var target = (scene.flows || []).find(function (f) { return f.id === flowID; });
+        var keepLinks = {};
+        var keepEntities = {};
+        if (target) {
+          (target.route || []).forEach(function (lid) {
+            keepLinks[lid] = true;
+            var l = linkByID[lid];
+            if (l) {
+              keepEntities[l.from] = true;
+              keepEntities[l.to] = true;
+            }
+          });
+        }
+        activeSvg.querySelectorAll("[data-entity-id]").forEach(function (n) {
+          var id = n.getAttribute("data-entity-id");
+          n.classList.toggle("is-dimmed", !keepEntities[id]);
+        });
+        activeSvg.querySelectorAll("[data-link-id]").forEach(function (n) {
+          var id = n.getAttribute("data-link-id");
+          n.classList.toggle("is-dimmed", !keepLinks[id]);
+        });
+      }
+
+      function classifyChange(raw) {
+        var s = String(raw || "").trim();
+        if (s.charAt(0) === "+") return "added";
+        if (s.charAt(0) === "~") return "modified";
+        if (s.charAt(0) === "-") return "removed";
+        if (s.charAt(0) === "×") return "fault";
+        return "neutral";
+      }
+
+      function renderMetrics(list) {
+        if (!metricsEl) return;
+        metricsEl.innerHTML = "";
+        if (!Array.isArray(list) || list.length === 0) {
+          metricsEl.hidden = true;
+          return;
+        }
+        metricsEl.hidden = false;
+        list.forEach(function (m) {
+          var card = document.createElement("div");
+          card.className = "viz-metric";
+          if (m.tone) card.setAttribute("data-tone", m.tone);
+          var lbl = document.createElement("span");
+          lbl.className = "viz-metric-label";
+          lbl.textContent = m.label || "";
+          var val = document.createElement("span");
+          val.className = "viz-metric-value";
+          val.textContent = m.value || "";
+          card.appendChild(lbl);
+          card.appendChild(val);
+          metricsEl.appendChild(card);
+        });
+      }
+
+      function renderChanges(list) {
+        if (!changesEl) return;
+        changesEl.innerHTML = "";
+        if (!Array.isArray(list) || list.length === 0) {
+          changesEl.hidden = true;
+          return;
+        }
+        changesEl.hidden = false;
+        list.forEach(function (raw) {
+          var chip = document.createElement("span");
+          chip.className = "viz-change-chip";
+          chip.setAttribute("data-change", classifyChange(raw));
+          chip.textContent = raw;
+          changesEl.appendChild(chip);
+        });
+      }
+
+      function renderLegend(list) {
+        if (!legendEl) return;
+        legendEl.innerHTML = "";
+        if (!Array.isArray(list) || list.length === 0) {
+          legendEl.hidden = true;
+          return;
+        }
+        legendEl.hidden = false;
+        list.forEach(function (item) {
+          var wrap = document.createElement("span");
+          wrap.className = "viz-legend-item";
+          if (item.kind === "sync" || item.kind === "async") {
+            var line = document.createElement("span");
+            line.className = "viz-swatch-line";
+            line.setAttribute("data-kind", item.kind);
+            wrap.appendChild(line);
+          } else if (item.kind === "added" || item.kind === "modified" || item.kind === "removed" || item.kind === "fault") {
+            var badge = document.createElement("span");
+            badge.className = "viz-swatch-badge";
+            badge.setAttribute("data-kind", item.kind);
+            badge.textContent = item.kind === "added" ? "+" : item.kind === "modified" ? "~" : item.kind === "removed" ? "-" : "×";
+            wrap.appendChild(badge);
+          } else {
+            var dot = document.createElement("span");
+            dot.className = "viz-dot";
+            dot.setAttribute("data-tone", item.kind || "primary");
+            wrap.appendChild(dot);
+          }
+          var txt = document.createElement("span");
+          txt.textContent = item.label || "";
+          wrap.appendChild(txt);
+          legendEl.appendChild(wrap);
+        });
+      }
+
+      function renderFlowChips(flows) {
+        if (!flowChipsEl) return;
+        flowChipsEl.innerHTML = "";
+        if (!Array.isArray(flows) || flows.length === 0) {
+          if (playBtn) playBtn.hidden = true;
+          return;
+        }
+        if (playBtn) playBtn.hidden = false;
+        var allBtn = document.createElement("button");
+        allBtn.className = "viz-btn";
+        allBtn.type = "button";
+        allBtn.setAttribute("data-flow-filter", "all");
+        allBtn.setAttribute("aria-pressed", "true");
+        allBtn.textContent = ui.allFlows;
+        allBtn.addEventListener("click", function () { applyFlowFilter("all"); });
+        flowChipsEl.appendChild(allBtn);
+
+        flows.forEach(function (f) {
+          var b = document.createElement("button");
+          b.className = "viz-btn";
+          b.type = "button";
+          b.setAttribute("data-flow-filter", f.id);
+          b.setAttribute("aria-pressed", "false");
+          var dot = document.createElement("span");
+          dot.className = "viz-dot";
+          dot.setAttribute("data-tone", f.tone || "primary");
+          b.appendChild(dot);
+          b.appendChild(document.createTextNode(f.label || f.id));
+          b.addEventListener("click", function () { applyFlowFilter(f.id); });
+          flowChipsEl.appendChild(b);
+        });
+      }
+
+      var toneColors = {
+        primary: "var(--primary)",
+        secondary: "var(--secondary)",
+        ok: "var(--ok)",
+        warn: "var(--warn)",
+        danger: "var(--danger)"
+      };
+
+      function rebuildPackets() {
+        packets = [];
+        if (rafID) {
+          window.cancelAnimationFrame(rafID);
+          rafID = 0;
+        }
+        if (!activeSvg) return;
+        var packetLayer = activeSvg.querySelector(".iso-packets");
+        if (!packetLayer) return;
+        packetLayer.innerHTML = "";
+        var flows = (steps[currentStepIdx].scene && steps[currentStepIdx].scene.flows) || [];
+        if (flows.length === 0) return;
+
+        var ns = "http://www.w3.org/2000/svg";
+        flows.forEach(function (f) {
+          var segs = (f.route || []).map(function (lid) {
+            return activeSvg.querySelector('.iso-link[data-link-id="' + lid + '"]');
+          }).filter(Boolean);
+          if (segs.length === 0) return;
+          var count = Math.max(1, Math.round((f.rate || 0.5) * 4));
+          for (var i = 0; i < count; i++) {
+            var color = toneColors[f.tone] || "var(--primary)";
+            var halo = document.createElementNS(ns, "circle");
+            halo.setAttribute("r", "8.2");
+            halo.setAttribute("fill", color);
+            halo.setAttribute("fill-opacity", "0.24");
+            var dot = document.createElementNS(ns, "circle");
+            dot.setAttribute("r", "4.3");
+            dot.setAttribute("fill", color);
+            dot.setAttribute("stroke", "var(--surface)");
+            dot.setAttribute("stroke-width", "1.5");
+            packetLayer.appendChild(halo);
+            packetLayer.appendChild(dot);
+            packets.push({
+              flowID: f.id,
+              halo: halo,
+              el: dot,
+              segs: segs,
+              bounce: !!f.bounce,
+              phase: i / count,
+              speed: 0.22 + (f.rate || 0.5) * 0.14
+            });
+          }
+        });
+
+        lastTs = 0;
+        if (packets.length > 0) {
+          rafID = window.requestAnimationFrame(tick);
+        }
+      }
+
+      function tick(ts) {
+        if (!lastTs) lastTs = ts;
+        var dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+        packets.forEach(function (p) {
+          var visible = activeFlow === "all" || activeFlow === p.flowID;
+          p.el.style.display = visible ? "" : "none";
+          p.halo.style.display = visible ? "" : "none";
+          if (!visible) return;
+          if (playing) {
+            p.phase = (p.phase + dt * p.speed) % 1;
+          }
+          var t = p.phase;
+          var reverse = false;
+          if (p.bounce) {
+            if (t >= 0.5) {
+              reverse = true;
+              t = (1 - t) * 2;
+            } else {
+              t = t * 2;
+            }
+          }
+          var total = p.segs.length;
+          var scaled = Math.min(total - 1e-6, Math.max(0, t * total));
+          var idx = Math.floor(scaled);
+          var localT = scaled - idx;
+          var seg = p.segs[idx];
+          if (typeof seg.getTotalLength !== "function") return;
+          var len = seg.getTotalLength();
+          var pt = seg.getPointAtLength(len * localT);
+          p.el.setAttribute("cx", pt.x.toFixed(1));
+          p.el.setAttribute("cy", pt.y.toFixed(1));
+          p.el.setAttribute("opacity", reverse ? "0.78" : "1");
+          p.halo.setAttribute("cx", pt.x.toFixed(1));
+          p.halo.setAttribute("cy", pt.y.toFixed(1));
+          p.halo.setAttribute("opacity", reverse ? "0.55" : "0.95");
+        });
+        rafID = window.requestAnimationFrame(tick);
+      }
+
+      function activateStep(idx, updateDOM) {
+        if (idx < 0 || idx >= steps.length) return;
+        currentStepIdx = idx;
+        var st = steps[idx];
+        var scene = st.scene || { entities: [], links: [], flows: [] };
+        entityByID = {};
+        (scene.entities || []).forEach(function (e) { entityByID[e.id] = e; });
+        linkByID = {};
+        (scene.links || []).forEach(function (l) { linkByID[l.id] = l; });
+
+        document.querySelectorAll(".viz-step-pane").forEach(function (pane) {
+          var pIdx = parseInt(pane.getAttribute("data-step-index") || "0", 10);
+          var isActive = pIdx === idx;
+          pane.hidden = !isActive;
+          if (isActive) {
+            activeSvg = pane.querySelector("svg.viz-svg");
+          }
+        });
+
+        document.querySelectorAll(".viz-step-pill").forEach(function (btn) {
+          var bIdx = parseInt(btn.getAttribute("data-step-btn") || "0", 10);
+          if (bIdx === idx) btn.setAttribute("aria-current", "step");
+          else btn.removeAttribute("aria-current");
+        });
+        if (prevBtn) prevBtn.disabled = idx === 0;
+        if (nextBtn) nextBtn.disabled = idx === steps.length - 1;
+        if (counterEl) counterEl.textContent = ui.step + " " + (idx + 1) + " " + ui.of + " " + steps.length;
+
+        if (updateDOM) {
+          if (titleEl) titleEl.textContent = st.title || "";
+          if (summaryEl) {
+            summaryEl.textContent = st.summary || "";
+            summaryEl.hidden = !st.summary;
+          }
+          renderMetrics(st.metrics || []);
+          renderChanges(st.changes || []);
+          renderLegend(st.legend || []);
+          renderFlowChips(scene.flows || []);
+          setInspector(ui.inspector, st.title || "", [], ui.inspectorHint);
+          document.title = st.title || document.title;
+        } else if (flowChipsEl) {
+          flowChipsEl.querySelectorAll("[data-flow-filter]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              applyFlowFilter(b.getAttribute("data-flow-filter"));
+            });
+          });
+        }
+
+        activeFlow = "all";
+        applyFlowFilter("all");
+        clearSelection();
+        rebuildPackets();
+      }
+
+      if (prevBtn) {
+        prevBtn.addEventListener("click", function () { activateStep(currentStepIdx - 1, true); });
+      }
+      if (nextBtn) {
+        nextBtn.addEventListener("click", function () { activateStep(currentStepIdx + 1, true); });
+      }
+      document.querySelectorAll("[data-step-btn]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var idx = parseInt(btn.getAttribute("data-step-btn") || "0", 10);
+          if (idx !== currentStepIdx) activateStep(idx, true);
+        });
+      });
+
+      if (steps.length > 1) {
+        document.addEventListener("keydown", function (ev) {
+          var tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toUpperCase() : "";
+          if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (ev.target && ev.target.isContentEditable)) {
+            return;
+          }
+          if (ev.key === "ArrowLeft" && currentStepIdx > 0) {
+            ev.preventDefault();
+            activateStep(currentStepIdx - 1, true);
+          } else if (ev.key === "ArrowRight" && currentStepIdx < steps.length - 1) {
+            ev.preventDefault();
+            activateStep(currentStepIdx + 1, true);
+          }
+        });
+      }
+
+      activateStep(0, false);
+
+      // Safe iframe auto-resize contract on .viz-root with >= 2px debounce threshold.
+      if (window.parent && window.parent !== window && typeof ResizeObserver !== "undefined") {
+        var rootEl = document.getElementById("viz-root");
+        var lastH = 0;
+        if (rootEl) {
+          new ResizeObserver(function () {
+            var h = Math.ceil(rootEl.getBoundingClientRect().height);
+            if (Math.abs(h - lastH) >= 2) {
+              lastH = h;
+              window.parent.postMessage({ type: "vizctl:resize", height: h }, "*");
+            }
+          }).observe(rootEl);
+        }
+      }
+    })();
+  </script>
+</body>
+</html>

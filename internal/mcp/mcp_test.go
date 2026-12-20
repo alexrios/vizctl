@@ -114,10 +114,10 @@ func TestStdioMCPWithoutAppHTML(t *testing.T) {
 		t.Errorf("resources/read error code = %v, want -32002", readErr["code"])
 	}
 
-	// 5. tools/list has 5 public tools without _meta
+	// 5. tools/list has 6 public tools without _meta
 	toolsList := resps[4]["result"].(map[string]any)["tools"].([]any)
-	if len(toolsList) != 5 {
-		t.Fatalf("tools/list len = %d, want 5 without --app-html", len(toolsList))
+	if len(toolsList) != 6 {
+		t.Fatalf("tools/list len = %d, want 6 without --app-html", len(toolsList))
 	}
 	for _, raw := range toolsList {
 		tool := raw.(map[string]any)
@@ -182,10 +182,10 @@ func TestAppHTMLResourceAndMetadata(t *testing.T) {
 		t.Errorf("resources/read text = %q", c0["text"])
 	}
 
-	// tools/list returns 10 tools with UI metadata
+	// tools/list returns 12 tools with UI metadata
 	toolsList := resps[3]["result"].(map[string]any)["tools"].([]any)
-	if len(toolsList) != 10 {
-		t.Fatalf("tools/list len = %d, want 10 with --app-html", len(toolsList))
+	if len(toolsList) != 12 {
+		t.Fatalf("tools/list len = %d, want 12 with --app-html", len(toolsList))
 	}
 	byName := make(map[string]map[string]any, len(toolsList))
 	for _, raw := range toolsList {
@@ -361,6 +361,135 @@ func TestAllToolCallsInProcess(t *testing.T) {
 		if res["isError"] != true {
 			t.Errorf("unknown tool expected isError=true, got %v", res)
 		}
+	}
+}
+
+func TestPreviewIsoMultiStep(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("VIZCTL_APP_HTML", "")
+
+	multiSpec := `{
+		"version": 2,
+		"lang": "pt-BR",
+		"title": "Evolução Demo",
+		"legend": [
+			{ "kind": "sync", "label": "Sync" },
+			{ "kind": "added", "label": "Added" }
+		],
+		"steps": [
+			{
+				"id": "s1",
+				"label": "Inicial",
+				"title": "Passo 1",
+				"summary": "API única",
+				"metrics": [{ "label": "p95", "value": "450 ms", "tone": "danger" }],
+				"scene": {
+					"entities": [
+						{ "id": "api", "kind": "service", "label": "API", "sublabel": "x1" },
+						{ "id": "db", "kind": "db", "label": "Postgres", "badge": { "text": "CPU 92%", "tone": "danger" } }
+					],
+					"links": [
+						{ "id": "a-db", "from": "api", "to": "db", "protocol": "SQL", "style": "sync" }
+					],
+					"flows": [
+						{ "id": "rw", "label": "Read/Write", "route": ["a-db"], "tone": "danger", "rate": 0.8, "bounce": true }
+					]
+				}
+			},
+			{
+				"id": "s2",
+				"label": "+ Cache",
+				"title": "Passo 2",
+				"summary": "Com Redis",
+				"changes": ["+ Redis (TTL 60s)"],
+				"metrics": [{ "label": "p95", "value": "40 ms", "tone": "ok" }],
+				"scene": {
+					"entities": [
+						{ "id": "api", "kind": "service", "label": "API", "sublabel": "stateless" },
+						{ "id": "cache", "kind": "cache", "label": "Redis", "delta": "added", "badge": { "text": "hit 85%", "tone": "ok" } },
+						{ "id": "db", "kind": "db", "label": "Postgres" }
+					],
+					"links": [
+						{ "id": "a-c", "from": "api", "to": "cache", "protocol": "RESP", "style": "sync" },
+						{ "id": "a-db", "from": "api", "to": "db", "protocol": "SQL", "style": "async" }
+					],
+					"flows": [
+						{ "id": "hit", "label": "Hit", "route": ["a-c"], "tone": "ok", "rate": 0.85, "bounce": true }
+					]
+				}
+			}
+		]
+	}`
+
+	reqBytes, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      "preview_iso",
+			"arguments": map[string]any{"spec": multiSpec},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resps := sendRPC(t, nil, "0.8.0", string(reqBytes))
+	if len(resps) != 1 {
+		t.Fatalf("got %d responses, want 1", len(resps))
+	}
+
+	sc := resps[0]["result"].(map[string]any)["structuredContent"].(map[string]any)
+	isoMap := sc["iso"].(map[string]any)
+
+	if isoMap["renderError"] != "" {
+		t.Fatalf("unexpected renderError: %q", isoMap["renderError"])
+	}
+	if isoMap["lang"] != "pt-BR" {
+		t.Errorf("lang = %v, want pt-BR", isoMap["lang"])
+	}
+	if isoMap["lintOk"] != true {
+		t.Errorf("lintOk = %v, want true (lintRaw=%v)", isoMap["lintOk"], isoMap["lintRaw"])
+	}
+	if isoMap["title"] != "Passo 1" {
+		t.Errorf("top-level title = %v, want Passo 1 (from step 0)", isoMap["title"])
+	}
+	if !strings.Contains(isoMap["svg"].(string), "<svg") {
+		t.Errorf("top-level svg missing <svg tag")
+	}
+	if _, ok := isoMap["spec"].(map[string]any); !ok {
+		t.Errorf("top-level spec missing for backward compatibility")
+	}
+
+	steps, ok := isoMap["steps"].([]any)
+	if !ok || len(steps) != 2 {
+		t.Fatalf("steps len = %d, want 2", len(steps))
+	}
+	s0 := steps[0].(map[string]any)
+	s1 := steps[1].(map[string]any)
+
+	if s0["id"] != "s1" || s0["label"] != "Inicial" {
+		t.Errorf("step 0 unexpected id/label: %v / %v", s0["id"], s0["label"])
+	}
+	if !strings.Contains(s0["svg"].(string), "<svg") || !strings.Contains(s1["svg"].(string), "<svg") {
+		t.Errorf("steps missing rendered SVG")
+	}
+	if s0["svg"].(string) != isoMap["svg"].(string) {
+		t.Errorf("top-level svg must match step 0 svg")
+	}
+	if _, ok := s0["scene"].(map[string]any); !ok {
+		t.Errorf("step 0 missing scene")
+	}
+	if _, ok := s1["spec"].(map[string]any); !ok {
+		t.Errorf("step 1 missing spec")
+	}
+	changes := toStringSlice(s1["changes"].([]any))
+	if len(changes) != 1 || changes[0] != "+ Redis (TTL 60s)" {
+		t.Errorf("step 1 changes = %v, want [+ Redis (TTL 60s)]", changes)
+	}
+	legend := s1["legend"].([]any)
+	if len(legend) != 2 {
+		t.Errorf("step 1 expected inherited legend of 2 items, got %d", len(legend))
 	}
 }
 

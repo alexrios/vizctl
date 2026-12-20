@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "title": "Async Payments Pipeline with Queue & DLQ",
+  "summary": "Orders API persists state and enqueues settlement jobs; workers call the external PSP and route poison pills to DLQ.",
+  "metrics": [
+    { "label": "API p95", "value": "55 ms", "tone": "ok" },
+    { "label": "Settled", "value": "96%", "tone": "ok" },
+    { "label": "DLQ Rate", "value": "4%", "tone": "danger" }
+  ],
+  "legend": [
+    { "kind": "sync", "label": "Sync RPC / HTTP" },
+    { "kind": "async", "label": "Async queue / event" },
+    { "kind": "fault", "label": "Dead-letter / retry fault" }
+  ],
+  "scene": {
+    "zones": [
+      { "id": "cluster", "label": "Payments Cluster", "members": ["orders", "orders-db", "queue", "worker", "dlq"] }
+    ],
+    "entities": [
+      { "id": "client",    "kind": "client",   "label": "Mobile App",      "x": 0, "y": 1, "detail": "Submits POST /payments with idempotency key." },
+      { "id": "gw",        "kind": "lb",       "label": "API Gateway",     "x": 2, "y": 1, "detail": "Rate-limits per merchant and validates JWT." },
+      { "id": "orders",    "kind": "service",  "label": "Orders API",      "x": 4, "y": 1, "replicas": 2, "detail": "Writes order + outbox row atomically, then returns 202 Accepted." },
+      { "id": "orders-db", "kind": "db",       "label": "Orders DB",       "x": 4, "y": 3, "detail": "Postgres with transactional outbox table." },
+      { "id": "queue",     "kind": "queue",    "label": "Payments Queue",  "x": 6, "y": 1, "detail": "Durable broker decoupling intake spikes from PSP latency." },
+      { "id": "worker",    "kind": "service",  "label": "Pay Worker",      "x": 8, "y": 1, "replicas": 3, "detail": "3 consumers with exponential backoff and idempotent charge calls." },
+      { "id": "psp",       "kind": "external", "label": "External PSP",    "x": 10, "y": 0, "detail": "Third-party card acquirer (p95 420 ms)." },
+      { "id": "dlq",       "kind": "queue",    "label": "Dead-Letter Q",   "x": 10, "y": 2, "delta": "fault", "detail": "Captures messages after 5 failed attempts for manual replay." }
+    ],
+    "links": [
+      { "id": "c-gw",  "from": "client", "to": "gw",        "protocol": "HTTPS", "style": "sync" },
+      { "id": "gw-o",  "from": "gw",     "to": "orders",    "protocol": "gRPC",  "style": "sync" },
+      { "id": "o-db",  "from": "orders", "to": "orders-db", "protocol": "SQL",   "style": "sync" },
+      { "id": "o-q",   "from": "orders", "to": "queue",     "protocol": "AMQP",  "style": "async" },
+      { "id": "q-w",   "from": "queue",  "to": "worker",    "protocol": "Pull",  "style": "async" },
+      { "id": "w-psp", "from": "worker", "to": "psp",       "protocol": "HTTPS", "style": "sync",  "bend": "x-first" },
+      { "id": "w-dlq", "from": "worker", "to": "dlq",       "protocol": "AMQP",  "style": "async", "bend": "y-first" }
+    ],
+    "flows": [
+      { "id": "intake", "label": "Order intake (sync)",     "route": ["c-gw", "gw-o", "o-db"],       "tone": "primary", "rate": 0.75, "bounce": true },
+      { "id": "settle", "label": "Async settlement (96%)",  "route": ["o-q", "q-w", "w-psp"],        "tone": "ok",      "rate": 0.70, "bounce": false },
+      { "id": "poison", "label": "Retry exhausted -> DLQ",  "route": ["q-w", "w-dlq"],               "tone": "danger",  "rate": 0.25, "bounce": false }
+    ]
+  }
+}

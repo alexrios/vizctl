@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "title": "Checkout API with Cache-Aside",
+  "summary": "Read requests hit Redis first (85% hit rate) before falling back to Postgres.",
+  "metrics": [
+    { "label": "p95 Latency", "value": "40 ms", "tone": "ok" },
+    { "label": "Cache Hit", "value": "85%", "tone": "ok" },
+    { "label": "DB CPU", "value": "25%", "tone": "neutral" }
+  ],
+  "legend": [
+    { "kind": "sync", "label": "Sync request (HTTPS/HTTP/RESP)" },
+    { "kind": "async", "label": "Fallback query (SQL)" },
+    { "kind": "added", "label": "Added cache tier" }
+  ],
+  "scene": {
+    "zones": [
+      { "id": "vpc", "label": "Production VPC", "members": ["app", "cache", "db"] }
+    ],
+    "entities": [
+      { "id": "client", "kind": "client",  "label": "Browser",      "x": 0, "y": 1, "detail": "Sends GET /cart over HTTPS with keep-alive." },
+      { "id": "lb",     "kind": "lb",      "label": "ALB",          "x": 2, "y": 1, "detail": "Terminates TLS 1.3 and round-robins across healthy API pods." },
+      { "id": "app",    "kind": "service", "label": "Checkout API", "x": 4, "y": 1, "replicas": 2, "detail": "Stateless Go service running 2 replicas. Checks Redis before querying Postgres." },
+      { "id": "cache",  "kind": "cache",   "label": "Redis",        "x": 6, "y": 0, "delta": "added", "detail": "In-memory cache with 60s TTL and LRU eviction. Absorbs 85% of cart reads." },
+      { "id": "db",     "kind": "db",      "label": "Postgres",     "x": 6, "y": 2, "detail": "Primary relational store for carts and pricing rules." }
+    ],
+    "links": [
+      { "id": "c-lb", "from": "client", "to": "lb",    "protocol": "HTTPS", "style": "sync",  "detail": "TLS 1.3 edge connection" },
+      { "id": "lb-a", "from": "lb",     "to": "app",   "protocol": "HTTP",  "style": "sync",  "detail": "Internal HTTP/2 upstream" },
+      { "id": "a-c",  "from": "app",    "to": "cache", "protocol": "RESP",  "style": "sync",  "bend": "x-first", "detail": "Sub-millisecond GET cart:<id>" },
+      { "id": "a-db", "from": "app",    "to": "db",    "protocol": "SQL",   "style": "async", "bend": "y-first", "detail": "Cache miss fallback + async cache backfill" }
+    ],
+    "flows": [
+      { "id": "hit",  "label": "Cache hit (85%)",  "route": ["c-lb", "lb-a", "a-c"],  "tone": "primary",   "rate": 0.85, "bounce": true },
+      { "id": "miss", "label": "Cache miss (15%)", "route": ["c-lb", "lb-a", "a-db"], "tone": "secondary", "rate": 0.15, "bounce": true }
+    ]
+  }
+}

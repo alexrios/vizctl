@@ -21,6 +21,7 @@ import (
 	"github.com/alexrios/vizctl/internal/d2lint"
 	"github.com/alexrios/vizctl/internal/d2render"
 	"github.com/alexrios/vizctl/internal/excalidraw"
+	"github.com/alexrios/vizctl/internal/iso"
 	"github.com/alexrios/vizctl/internal/palette"
 	"github.com/alexrios/vizctl/internal/speclint"
 	"github.com/alexrios/vizctl/internal/tokens"
@@ -531,6 +532,33 @@ type d2Result struct {
 	RenderError string     `json:"renderError"`
 }
 
+type isoStepResult struct {
+	ID      string           `json:"id"`
+	Label   string           `json:"label"`
+	Title   string           `json:"title"`
+	Summary string           `json:"summary"`
+	Metrics []iso.Metric     `json:"metrics,omitzero"`
+	Legend  []iso.LegendItem `json:"legend,omitzero"`
+	Changes []string         `json:"changes,omitzero"`
+	SVG     string           `json:"svg"`
+	Spec    *iso.Spec        `json:"spec,omitzero"`
+	Scene   *iso.Scene       `json:"scene,omitzero"`
+}
+
+type isoResult struct {
+	Title       string          `json:"title"`
+	Summary     string          `json:"summary"`
+	Lang        string          `json:"lang,omitzero"`
+	SpecJSON    string          `json:"specJson"`
+	Spec        *iso.Spec       `json:"spec,omitzero"`
+	SVG         string          `json:"svg"`
+	Steps       []isoStepResult `json:"steps,omitzero"`
+	LintOK      bool            `json:"lintOk"`
+	LintRaw     string          `json:"lintRaw"`
+	LintItems   []lintItem      `json:"lintItems"`
+	RenderError string          `json:"renderError"`
+}
+
 type labPayload struct {
 	ActiveTab         string            `json:"activeTab,omitzero"`
 	ActiveProfile     string            `json:"activeProfile"`
@@ -541,6 +569,7 @@ type labPayload struct {
 	Chart             *chartResult      `json:"chart,omitzero"`
 	Excalidraw        *excalidrawResult `json:"excalidraw,omitzero"`
 	D2                *d2Result         `json:"d2,omitzero"`
+	Iso               *isoResult        `json:"iso,omitzero"`
 }
 
 // Run executes the `vizctl mcp` subcommand reading JSON-RPC messages from os.Stdin.
@@ -836,6 +865,16 @@ func (s *server) buildToolsList() map[string]any {
 			"profile": profileProp,
 		},
 	}
+	isoSchema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"spec": map[string]any{
+				"description": "2.5D isometric JSON spec string or file path (v1 single-state scene or v2 multi-state steps[]; optional, defaults to built-in checkout cache-aside demo).",
+				"type":        "string",
+			},
+			"profile": profileProp,
+		},
+	}
 	selectProfileSchema := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -886,6 +925,13 @@ func (s *server) buildToolsList() map[string]any {
 			inlineMeta,
 		),
 		makeTool(
+			"preview_iso",
+			"Preview 2.5D Iso diagram (inline MCP App)",
+			"Lint and render a 2.5D isometric interactive architecture diagram offline via vizctl. Supports v2 multi-state steps[] evolution, topological auto-layout, node sublabel and badge pills, lang (en/pt-BR), live flow animation, component inspector, and I1..I4 diagnostics.",
+			isoSchema,
+			inlineMeta,
+		),
+		makeTool(
 			"open_vizctl",
 			"vizctl",
 			"Open the interactive vizctl UI (named profiles, palette validator, chart/Excalidraw/D2 previews, token browser) in the side pane or sidebar.",
@@ -922,6 +968,13 @@ func (s *server) buildToolsList() map[string]any {
 				"Rerender D2 (app-only)",
 				"App-only callback to run vizctl lint-d2 and render-d2 live from the UI.",
 				d2Schema,
+				appOnlyMeta,
+			),
+			makeTool(
+				"render_iso_app",
+				"Rerender 2.5D Iso (app-only)",
+				"App-only callback to run vizctl lint-iso and render-iso live from the UI.",
+				isoSchema,
 				appOnlyMeta,
 			),
 			makeTool(
@@ -1436,6 +1489,141 @@ func renderD2(args map[string]any) *d2Result {
 	}
 }
 
+const demoIsoSpec = `{
+  "version": 1,
+  "title": "Checkout API with Cache-Aside",
+  "summary": "Read requests hit Redis first (85% hit rate) before falling back to Postgres.",
+  "metrics": [
+    { "label": "p95 Latency", "value": "40 ms", "tone": "ok" },
+    { "label": "Cache Hit", "value": "85%", "tone": "ok" },
+    { "label": "DB CPU", "value": "25%", "tone": "neutral" }
+  ],
+  "legend": [
+    { "kind": "sync", "label": "Sync request (HTTPS/HTTP/RESP)" },
+    { "kind": "async", "label": "Fallback query (SQL)" },
+    { "kind": "added", "label": "Added cache tier" }
+  ],
+  "scene": {
+    "zones": [
+      { "id": "vpc", "label": "Production VPC", "members": ["app", "cache", "db"] }
+    ],
+    "entities": [
+      { "id": "client", "kind": "client",  "label": "Browser",      "x": 0, "y": 1, "detail": "Sends GET /cart over HTTPS." },
+      { "id": "lb",     "kind": "lb",      "label": "ALB",          "x": 2, "y": 1, "detail": "Terminates TLS 1.3 and balances API pods." },
+      { "id": "app",    "kind": "service", "label": "Checkout API", "x": 4, "y": 1, "replicas": 2, "detail": "Stateless API checking Redis before Postgres." },
+      { "id": "cache",  "kind": "cache",   "label": "Redis",        "x": 6, "y": 0, "delta": "added", "detail": "In-memory cache with 60s TTL (85% hit rate)." },
+      { "id": "db",     "kind": "db",      "label": "Postgres",     "x": 6, "y": 2, "detail": "Primary relational store." }
+    ],
+    "links": [
+      { "id": "c-lb", "from": "client", "to": "lb",    "protocol": "HTTPS", "style": "sync" },
+      { "id": "lb-a", "from": "lb",     "to": "app",   "protocol": "HTTP",  "style": "sync" },
+      { "id": "a-c",  "from": "app",    "to": "cache", "protocol": "RESP",  "style": "sync",  "bend": "x-first" },
+      { "id": "a-db", "from": "app",    "to": "db",    "protocol": "SQL",   "style": "async", "bend": "y-first" }
+    ],
+    "flows": [
+      { "id": "hit",  "label": "Cache hit (85%)",  "route": ["c-lb", "lb-a", "a-c"],  "tone": "primary",   "rate": 0.85, "bounce": true },
+      { "id": "miss", "label": "Cache miss (15%)", "route": ["c-lb", "lb-a", "a-db"], "tone": "secondary", "rate": 0.15, "bounce": true }
+    ]
+  }
+}`
+
+func renderIso(args map[string]any) *isoResult {
+	specJSON := demoIsoSpec
+	if s, ok := args["spec"].(string); ok && strings.TrimSpace(s) != "" {
+		trimmed := strings.TrimSpace(s)
+		if !strings.HasPrefix(trimmed, "{") && !strings.Contains(trimmed, "\n") {
+			if info, err := os.Stat(trimmed); err == nil && !info.IsDir() {
+				if b, err := os.ReadFile(trimmed); err == nil {
+					specJSON = string(b)
+				} else {
+					specJSON = s
+				}
+			} else {
+				specJSON = s
+			}
+		} else {
+			specJSON = s
+		}
+	}
+
+	spec, err := iso.ParseSpec([]byte(specJSON))
+	if err != nil {
+		return &isoResult{
+			Title:       "2.5D Iso diagram",
+			SpecJSON:    specJSON,
+			LintItems:   []lintItem{},
+			RenderError: err.Error(),
+		}
+	}
+
+	findings := iso.LintSpec(spec)
+	items := make([]lintItem, 0, len(findings))
+	lintOK := true
+	var rawLines []string
+	for _, f := range findings {
+		lvl := "warn"
+		if f.Severity == "error" {
+			lvl = "error"
+			lintOK = false
+		}
+		items = append(items, lintItem{Level: lvl, Code: f.Rule, Message: f.Message})
+		rawLines = append(rawLines, fmt.Sprintf("[%s] %s: %s", strings.ToUpper(f.Severity), f.Rule, f.Message))
+	}
+
+	lang := cmp.Or(strings.TrimSpace(spec.Lang), "en")
+	resolved := spec.ResolveSteps()
+	steps := make([]isoStepResult, 0, len(resolved))
+	var step0Spec *iso.Spec
+	for i, rs := range resolved {
+		stepSpec := rs.ToSpec(lang)
+		vc := iso.BuildStepCanvas(rs)
+		sceneCopy := rs.Scene
+		svgID := "viz-svg"
+		idPrefix := ""
+		if len(resolved) > 1 && i > 0 {
+			svgID = fmt.Sprintf("viz-svg-%d", i)
+			idPrefix = fmt.Sprintf("s%d-", i)
+		}
+		steps = append(steps, isoStepResult{
+			ID:      rs.ID,
+			Label:   rs.Label,
+			Title:   cmp.Or(rs.Title, spec.Title, "2.5D Iso diagram"),
+			Summary: cmp.Or(rs.Summary, spec.Summary),
+			Metrics: rs.Metrics,
+			Legend:  rs.Legend,
+			Changes: rs.Changes,
+			SVG:     vc.ToSVGScoped(svgID, idPrefix),
+			Spec:    stepSpec,
+			Scene:   &sceneCopy,
+		})
+		if i == 0 {
+			step0Spec = stepSpec
+		}
+	}
+
+	title := cmp.Or(spec.Title, "2.5D Iso diagram")
+	summary := spec.Summary
+	svg := ""
+	if len(steps) > 0 {
+		title = cmp.Or(steps[0].Title, title)
+		summary = cmp.Or(steps[0].Summary, summary)
+		svg = steps[0].SVG
+	}
+
+	return &isoResult{
+		Title:     title,
+		Summary:   summary,
+		Lang:      lang,
+		SpecJSON:  specJSON,
+		Spec:      step0Spec,
+		SVG:       svg,
+		Steps:     steps,
+		LintOK:    lintOK,
+		LintRaw:   strings.Join(rawLines, "\n"),
+		LintItems: items,
+	}
+}
+
 func parseMultiFileLint(stdout, raw string, exitCode int) (bool, []lintItem) {
 	items := []lintItem{}
 	lintOK := exitCode == 0
@@ -1673,6 +1861,38 @@ func (s *server) handleToolCall(name string, args map[string]any) map[string]any
 		}
 		return map[string]any{
 			"content":           []map[string]any{{"type": "text", "text": d2Res.Title}},
+			"structuredContent": payload,
+		}
+
+	case "preview_iso":
+		isoRes := renderIso(args)
+		payload := labPayload{
+			ActiveTab:         "iso",
+			ActiveProfile:     activeProfile,
+			AvailableProfiles: availableProfiles,
+			VizctlVersion:     ver,
+			Tokens:            tok,
+			Iso:               isoRes,
+		}
+		text := fmt.Sprintf("2.5D Iso rendered: %s (%d B, lint ok: %v)", isoRes.Title, len(isoRes.SVG), isoRes.LintOK)
+		if isoRes.RenderError != "" {
+			text = "2.5D Iso render error: " + isoRes.RenderError
+		}
+		return map[string]any{
+			"content":           []map[string]any{{"type": "text", "text": text}},
+			"structuredContent": payload,
+		}
+
+	case "render_iso_app":
+		isoRes := renderIso(args)
+		payload := labPayload{
+			ActiveProfile:     activeProfile,
+			AvailableProfiles: availableProfiles,
+			VizctlVersion:     ver,
+			Iso:               isoRes,
+		}
+		return map[string]any{
+			"content":           []map[string]any{{"type": "text", "text": isoRes.Title}},
 			"structuredContent": payload,
 		}
 

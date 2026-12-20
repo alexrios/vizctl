@@ -1,0 +1,125 @@
+{
+  "version": 2,
+  "lang": "pt-BR",
+  "title": "Evolução da Arquitetura de Checkout",
+  "summary": "Da instância única sobrecarregada ao pipeline escalável com cache Redis, fila assíncrona e réplica de leitura.",
+  "legend": [
+    { "kind": "sync", "label": "Requisição síncrona (HTTPS/HTTP/RESP/SQL)" },
+    { "kind": "async", "label": "Fluxo assíncrono (AMQP/WAL/fallback)" },
+    { "kind": "added", "label": "Componente adicionado (+)" },
+    { "kind": "modified", "label": "Componente modificado (~)" }
+  ],
+  "steps": [
+    {
+      "id": "single",
+      "label": "Servidor único",
+      "title": "1. Servidor único",
+      "summary": "Uma única instância da API lê e escreve direto no Postgres primário; sob pico de carrinho a CPU do banco chega a 92% e o p95 sobe para 450 ms.",
+      "metrics": [
+        { "label": "Latência p95", "value": "450 ms", "tone": "danger" },
+        { "label": "CPU do DB", "value": "92%", "tone": "danger" },
+        { "label": "Instâncias API", "value": "1", "tone": "warn" }
+      ],
+      "scene": {
+        "zones": [
+          { "id": "vpc", "label": "VPC Produção", "members": ["app", "db"] }
+        ],
+        "entities": [
+          { "id": "client", "kind": "client",  "label": "Navegador",    "x": 0,   "y": 1, "detail": "Envia GET /cart e POST /checkout via HTTPS." },
+          { "id": "lb",     "kind": "lb",      "label": "ALB",          "x": 2.8, "y": 1, "detail": "Termina TLS 1.3 e encaminha para a única instância." },
+          { "id": "app",    "kind": "service", "label": "API",          "sublabel": "Instância única", "x": 5.6, "y": 1, "replicas": 1, "detail": "Monólito de checkout sem camada de cache; toda leitura vai ao Postgres." },
+          { "id": "db",     "kind": "db",      "label": "Postgres",     "sublabel": "Primário", "x": 8.6, "y": 1, "badge": { "text": "CPU 92%", "tone": "danger" }, "detail": "Banco relacional saturado atendendo 100% das leituras e escritas." }
+        ],
+        "links": [
+          { "id": "c-lb", "from": "client", "to": "lb",  "protocol": "HTTPS", "style": "sync", "detail": "Conexão TLS 1.3 de entrada" },
+          { "id": "lb-a", "from": "lb",     "to": "app", "protocol": "HTTP",  "style": "sync", "detail": "Upstream HTTP sem balanceamento efetivo" },
+          { "id": "a-db", "from": "app",    "to": "db",  "protocol": "SQL",   "style": "sync", "detail": "Consultas pesadas de carrinho e preço" }
+        ],
+        "flows": [
+          { "id": "read-db", "label": "Leitura direta (100%)", "route": ["c-lb", "lb-a", "a-db"], "tone": "danger", "rate": 0.9, "bounce": true }
+        ]
+      }
+    },
+    {
+      "id": "cache",
+      "label": "+ Cache Redis",
+      "title": "2. + Cache Redis",
+      "summary": "Cache-aside em Redis absorve 85% das leituras de carrinho; API passa a ser stateless com 2 réplicas e o p95 cai de 450 ms para 40 ms.",
+      "changes": [
+        "+ Redis (TTL 60s)",
+        "~ API stateless"
+      ],
+      "metrics": [
+        { "label": "Latência p95", "value": "40 ms", "tone": "ok" },
+        { "label": "Cache Hit", "value": "85%", "tone": "ok" },
+        { "label": "CPU do DB", "value": "25%", "tone": "ok" }
+      ],
+      "scene": {
+        "zones": [
+          { "id": "vpc", "label": "VPC Produção", "members": ["app", "cache", "db"] }
+        ],
+        "entities": [
+          { "id": "client", "kind": "client",  "label": "Navegador",    "x": 0,   "y": 1.6, "detail": "Envia GET /cart e POST /checkout via HTTPS." },
+          { "id": "lb",     "kind": "lb",      "label": "ALB",          "x": 2.8, "y": 1.6, "detail": "Termina TLS 1.3 e distribui entre 2 pods stateless." },
+          { "id": "app",    "kind": "service", "label": "API",          "sublabel": "Stateless · 2 pods", "x": 5.6, "y": 1.6, "replicas": 2, "delta": "modified", "detail": "API stateless consultando Redis antes do Postgres." },
+          { "id": "cache",  "kind": "cache",   "label": "Redis",        "sublabel": "TTL 60s · LRU", "x": 8.8, "y": 0, "delta": "added", "badge": { "text": "hit 85%", "tone": "ok" }, "detail": "Cache em memória que absorve 85% das leituras de carrinho." },
+          { "id": "db",     "kind": "db",      "label": "Postgres",     "sublabel": "Primário", "x": 8.8, "y": 3.4, "badge": { "text": "CPU 25%", "tone": "ok" }, "detail": "Atende apenas misses de cache (15%) e escritas." }
+        ],
+        "links": [
+          { "id": "c-lb", "from": "client", "to": "lb",    "protocol": "HTTPS", "style": "sync" },
+          { "id": "lb-a", "from": "lb",     "to": "app",   "protocol": "HTTP",  "style": "sync" },
+          { "id": "a-c",  "from": "app",    "to": "cache", "protocol": "RESP",  "style": "sync",  "bend": "x-first", "detail": "GET cart:<id> sub-milissegundo" },
+          { "id": "a-db", "from": "app",    "to": "db",    "protocol": "SQL",   "style": "async", "bend": "y-first", "detail": "Fallback de cache miss + backfill" }
+        ],
+        "flows": [
+          { "id": "hit",  "label": "Cache hit (85%)",  "route": ["c-lb", "lb-a", "a-c"],  "tone": "primary",   "rate": 0.85, "bounce": true },
+          { "id": "miss", "label": "Cache miss (15%)", "route": ["c-lb", "lb-a", "a-db"], "tone": "secondary", "rate": 0.15, "bounce": true }
+        ]
+      }
+    },
+    {
+      "id": "queue-replica",
+      "label": "+ Fila & Réplica",
+      "title": "3. + Fila & Réplica",
+      "summary": "Pagamentos saem do caminho crítico via Payments Queue e misses de leitura vão para a Read Replica via WAL, reduzindo o p95 para 28 ms.",
+      "changes": [
+        "+ Payments Queue",
+        "~ Read Replica"
+      ],
+      "metrics": [
+        { "label": "Latência p95", "value": "28 ms", "tone": "ok" },
+        { "label": "Cache Hit", "value": "85%", "tone": "ok" },
+        { "label": "Lag Réplica", "value": "90 ms", "tone": "warn" }
+      ],
+      "scene": {
+        "zones": [
+          { "id": "vpc", "label": "VPC Produção", "members": ["app", "cache", "queue", "db", "replica"] }
+        ],
+        "entities": [
+          { "id": "client",  "kind": "client",  "label": "Navegador",      "x": 0,    "y": 1.6, "detail": "Recebe 202 Accepted rapidamente após enfileirar o pagamento." },
+          { "id": "lb",      "kind": "lb",      "label": "ALB",            "x": 2.8,  "y": 1.6, "detail": "Balanceia requisições HTTPS entre os pods da API." },
+          { "id": "app",     "kind": "service", "label": "API",            "sublabel": "Stateless · 2 pods", "x": 5.6, "y": 1.6, "replicas": 2, "detail": "Lê do Redis/Read Replica e publica cobranças na fila." },
+          { "id": "cache",   "kind": "cache",   "label": "Redis",          "sublabel": "TTL 60s · LRU", "x": 8.8, "y": -1.2, "badge": { "text": "hit 85%", "tone": "ok" }, "detail": "Mantém 85% das leituras fora do banco relacional." },
+          { "id": "db",      "kind": "db",      "label": "Postgres",       "sublabel": "Escrita · Primário", "x": 9.4, "y": 1.6, "detail": "Exclusivo para transações de escrita e replicação WAL." },
+          { "id": "queue",   "kind": "queue",   "label": "Payments Queue", "sublabel": "Async · Outbox", "x": 5.6, "y": 4.8, "delta": "added", "detail": "Desacopla cobrança externa do tempo de resposta do checkout." },
+          { "id": "replica", "kind": "db",      "label": "Read Replica",   "sublabel": "Leitura · WAL", "x": 9.8, "y": 5.2, "delta": "modified", "badge": { "text": "lag 90ms", "tone": "warn" }, "detail": "Absorve consultas analíticas e misses de cache." }
+        ],
+        "links": [
+          { "id": "c-lb",  "from": "client", "to": "lb",      "protocol": "HTTPS", "style": "sync" },
+          { "id": "lb-a",  "from": "lb",     "to": "app",     "protocol": "HTTP",  "style": "sync" },
+          { "id": "a-c",   "from": "app",    "to": "cache",   "protocol": "RESP",  "style": "sync",  "bend": "y-first" },
+          { "id": "a-db",  "from": "app",    "to": "db",      "protocol": "SQL",   "style": "sync",  "detail": "Escrita transacional do pedido" },
+          { "id": "a-q",   "from": "app",    "to": "queue",   "protocol": "AMQP",  "style": "async", "detail": "Enfileira evento de pagamento" },
+          { "id": "db-rp", "from": "db",     "to": "replica", "protocol": "WAL",   "style": "async", "detail": "Replicação assíncrona (~90 ms)" },
+          { "id": "a-rp",  "from": "app",    "to": "replica", "protocol": "SQL",   "style": "async", "waypoints": [[6.8, 4.2]], "detail": "Miss de cache direcionado à réplica" }
+        ],
+        "flows": [
+          { "id": "hit",   "label": "Cache hit (85%)",    "route": ["c-lb", "lb-a", "a-c"],           "tone": "ok",        "rate": 0.85, "bounce": true },
+          { "id": "miss",  "label": "Miss -> Réplica",    "route": ["c-lb", "lb-a", "a-rp"],          "tone": "primary",   "rate": 0.30, "bounce": true },
+          { "id": "pay",   "label": "Pagamento (async)",  "route": ["c-lb", "lb-a", "a-q"],           "tone": "secondary", "rate": 0.55, "bounce": false },
+          { "id": "write", "label": "Escrita + WAL",      "route": ["a-db", "db-rp"],                 "tone": "warn",      "rate": 0.35, "bounce": false }
+        ]
+      }
+    }
+  ]
+}

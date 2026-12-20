@@ -23,7 +23,7 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	_, _ = fmt.Fprintf(stdout, "vizctl %s (godraw %s, vego %s, d2 %s)\n\n",
+	_, _ = fmt.Fprintf(stdout, "vizctl %s (godraw %s, vego %s, d2 %s, iso 2.5d)\n\n",
 		version, excalidraw.GodrawVersion(), chartrender.VegoVersion(), d2render.D2Version())
 
 	if prof := tokens.ActiveProfileName(); prof != "" {

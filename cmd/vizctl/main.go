@@ -9,6 +9,7 @@ import (
 	"github.com/alexrios/vizctl/internal/d2lint"
 	"github.com/alexrios/vizctl/internal/d2render"
 	"github.com/alexrios/vizctl/internal/excalidraw"
+	"github.com/alexrios/vizctl/internal/iso"
 	"github.com/alexrios/vizctl/internal/leakcheck"
 	"github.com/alexrios/vizctl/internal/mcp"
 	"github.com/alexrios/vizctl/internal/palette"
@@ -17,7 +18,7 @@ import (
 	"github.com/alexrios/vizctl/internal/tokens"
 )
 
-var version = "0.8.0"
+var version = "0.9.0"
 
 const usageText = `Usage: vizctl <command> [arguments]
 
@@ -29,6 +30,8 @@ Commands:
   lint-excalidraw    Lint Excalidraw JSON v2 scenes against structural, semiotic, and WCAG rules (E1..E7)
   render-d2          Lint, leak-check, and render D2 architecture diagrams offline in pure Go via embedded d2 (tala, elk, dagre) (alias: d2)
   lint-d2            Lint D2 architecture diagrams against C4 and semiotic rules (D1..D9)
+  render-iso         Lint, leak-check, and render 2.5D isometric interactive HTML architecture pages (+ 1x PNG preview) (alias: iso)
+  lint-iso           Lint 2.5D isometric architecture specs against structural and semiotic rules (I1..I4)
   leak-check         Scan diagrams/specs for leaked paths, URLs, emails, secrets, and deny-list terms
   validate-palette   Validate categorical or ordinal hex palettes in OKLab + Machado 2009 CVD + WCAG
   lint-chart         Lint Vega-Lite v5 specs against chart canon rules (L1..L12) (alias: lint-spec)
@@ -113,6 +116,10 @@ func lookupCommand(name string) (runnerFunc, bool) {
 		return excalidraw.RunLint, true
 	case "render-d2", "d2":
 		return d2render.Run, true
+	case "render-iso", "iso":
+		return iso.Run, true
+	case "lint-iso":
+		return iso.RunLint, true
 	case "leak-check":
 		return leakcheck.Run, true
 	case "lint-d2":

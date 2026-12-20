@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "title": "Edge CDN with CQRS Read Replicas",
+  "summary": "Static/cacheable reads terminate at the Edge CDN; origin traffic splits between Write API (Primary DB) and Read API (Read Replica).",
+  "metrics": [
+    { "label": "Edge Offload", "value": "70%", "tone": "ok" },
+    { "label": "Replica Lag", "value": "120 ms", "tone": "warn" },
+    { "label": "Write p95", "value": "65 ms", "tone": "neutral" }
+  ],
+  "legend": [
+    { "kind": "sync", "label": "Sync client/origin traffic" },
+    { "kind": "async", "label": "Async WAL replication" },
+    { "kind": "modified", "label": "Scaled read replica" }
+  ],
+  "scene": {
+    "zones": [
+      { "id": "origin", "label": "Origin Region", "members": ["write-api", "read-api", "primary-db", "replica-db"] }
+    ],
+    "entities": [
+      { "id": "users",      "kind": "client",  "label": "Global Users", "x": 0, "y": 1, "detail": "Web and mobile clients routed via Anycast DNS." },
+      { "id": "cdn",        "kind": "cache",   "label": "Edge CDN",     "x": 2, "y": 1, "detail": "Serves 70% of catalog GETs directly from regional PoPs." },
+      { "id": "glb",        "kind": "lb",      "label": "Global LB",    "x": 4, "y": 1, "detail": "Routes POST/PUT to Write API and cache-miss GETs to Read API." },
+      { "id": "write-api",  "kind": "service", "label": "Write API",    "x": 6, "y": 0, "replicas": 2, "detail": "Handles mutations with strict serializable checks on Primary DB." },
+      { "id": "read-api",   "kind": "service", "label": "Read API",     "x": 6, "y": 2, "replicas": 3, "detail": "Read-optimized query service backed by the Read Replica." },
+      { "id": "primary-db", "kind": "db",      "label": "Primary DB",   "x": 8, "y": 0, "detail": "Authoritative writer; streams WAL asynchronously to replicas." },
+      { "id": "replica-db", "kind": "db",      "label": "Read Replica", "x": 8, "y": 2, "delta": "modified", "detail": "Scaled read replica (~120 ms replication lag)." }
+    ],
+    "links": [
+      { "id": "u-cdn",   "from": "users",      "to": "cdn",        "protocol": "HTTPS", "style": "sync" },
+      { "id": "cdn-glb", "from": "cdn",        "to": "glb",        "protocol": "HTTPS", "style": "sync" },
+      { "id": "glb-w",   "from": "glb",        "to": "write-api",  "protocol": "HTTP",  "style": "sync",  "bend": "x-first" },
+      { "id": "glb-r",   "from": "glb",        "to": "read-api",   "protocol": "HTTP",  "style": "sync",  "bend": "y-first" },
+      { "id": "w-pdb",   "from": "write-api",  "to": "primary-db", "protocol": "SQL",   "style": "sync" },
+      { "id": "r-rdb",   "from": "read-api",   "to": "replica-db", "protocol": "SQL",   "style": "sync" },
+      { "id": "wal",     "from": "primary-db", "to": "replica-db", "protocol": "WAL",   "style": "async" }
+    ],
+    "flows": [
+      { "id": "edge",  "label": "Edge hit (70%)",            "route": ["u-cdn"],                                "tone": "ok",        "rate": 0.90, "bounce": true },
+      { "id": "read",  "label": "Origin read (25%)",         "route": ["u-cdn", "cdn-glb", "glb-r", "r-rdb"],   "tone": "primary",   "rate": 0.55, "bounce": true },
+      { "id": "write", "label": "Write + WAL repl (5%)",     "route": ["u-cdn", "cdn-glb", "glb-w", "w-pdb", "wal"], "tone": "secondary", "rate": 0.25, "bounce": false }
+    ]
+  }
+}

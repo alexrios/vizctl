@@ -96,7 +96,7 @@ func ListProfiles() []string {
 			continue
 		}
 		pdir := filepath.Join(dir, "profiles", e.Name())
-		for _, fname := range []string{"tokens.json", "theme.json", "theme-dark.json"} {
+		for _, fname := range []string{"tokens.json", "theme.json", "theme-dark.json", "iso.json"} {
 			if _, err := os.Stat(filepath.Join(pdir, fname)); err == nil {
 				out = append(out, e.Name())
 				break
@@ -107,8 +107,7 @@ func ListProfiles() []string {
 	return out
 }
 
-// ResolveConfigFile resolves a profile file (tokens.json, theme.json, or
-// theme-dark.json) following the order: explicit env override -> named profile
+// ResolveConfigFile resolves a profile file following the order: explicit env override -> named profile
 // (explicitProfile or $VIZCTL_PROFILE; "default" returns "") -> root config dir
 // -> "". Named profiles return the path if it exists on disk.
 func ResolveConfigFile(name, envName, explicitProfile string) string {

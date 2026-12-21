@@ -46,6 +46,7 @@ type VectorItem struct {
 
 // VectorCanvas holds the complete projected scene ready for both SVG and PNG rasterization.
 type VectorCanvas struct {
+	colors  colorProfile
 	ViewBox rect
 	Bg      string
 	Items   []VectorItem
@@ -1573,7 +1574,7 @@ func (vc *VectorCanvas) ToSVGScoped(svgID, idPrefix string) string {
 	fmt.Fprintf(&b, `<svg id="%s" class="viz-svg" xmlns="http://www.w3.org/2000/svg" viewBox="%.1f %.1f %.1f %.1f" role="img" aria-label="2.5D Architecture Diagram">`,
 		html.EscapeString(svgID), vc.ViewBox.MinX, vc.ViewBox.MinY, w, h)
 	b.WriteByte('\n')
-	b.WriteString(`  <defs>
+	b.WriteString(vc.colors.applyTemplate(`  <defs>
     <filter id="iso-shadow-md" x="-30%" y="-30%" width="160%" height="160%">
       <feGaussianBlur stdDeviation="4.8"/>
     </filter>
@@ -1665,7 +1666,7 @@ func (vc *VectorCanvas) ToSVGScoped(svgID, idPrefix string) string {
       <stop offset="0%" stop-color="#F8F5FE"/>
       <stop offset="100%" stop-color="#D8CBF3"/>
     </linearGradient>
-  </defs>`)
+  </defs>`))
 	b.WriteByte('\n')
 	fmt.Fprintf(&b, `  <rect class="iso-canvas-bg" x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/>`,
 		vc.ViewBox.MinX, vc.ViewBox.MinY, w, h, html.EscapeString(vc.Bg))

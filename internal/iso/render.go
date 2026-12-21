@@ -27,6 +27,7 @@ Lint, leak-check, and render a 2.5D isometric architecture specification into a
 single self-contained, offline, embeddable HTML file (plus optional 1x PNG preview).
 
 Flags:
+  --profile <name>           Load iso.json from a named profile (default: VIZCTL_PROFILE)
   -o, --output, --out <file> Output HTML file path (required)
   --embed                    Render compact chrome for <iframe> embedding
   --preview-1x <file.png>    Also write a <= 700 px pure-Go 1x verification PNG
@@ -40,7 +41,8 @@ Flags:
 `
 
 type RenderOptions struct {
-	Embed bool
+	colors colorProfile
+	Embed  bool
 }
 
 type uiStrings struct {
@@ -227,7 +229,7 @@ func RenderHTML(spec *Spec, opts RenderOptions) ([]byte, *VectorCanvas, error) {
 	stepPayloads := make([]embeddedStepPayload, 0, len(steps))
 
 	for i, st := range steps {
-		vc := BuildStepCanvas(st)
+		vc := opts.colors.canvas(st)
 		if i == 0 {
 			firstVC = vc
 		}
@@ -308,7 +310,11 @@ func RenderHTML(spec *Spec, opts RenderOptions) ([]byte, *VectorCanvas, error) {
 	}
 
 	var buf bytes.Buffer
-	if err := playerTmpl.Execute(&buf, model); err != nil {
+	player := playerTmpl
+	if len(opts.colors) > 0 {
+		player = template.Must(template.New("player").Parse(opts.colors.applyTemplate(playerTemplateSrc)))
+	}
+	if err := player.Execute(&buf, model); err != nil {
 		return nil, nil, fmt.Errorf("execute player template: %w", err)
 	}
 	return buf.Bytes(), firstVC, nil
@@ -316,7 +322,7 @@ func RenderHTML(spec *Spec, opts RenderOptions) ([]byte, *VectorCanvas, error) {
 
 // Run implements `vizctl render-iso` (alias: `iso`).
 func Run(args []string, stdout, stderr io.Writer) int {
-	var inputPath, outputPath, previewPath, denyList string
+	var inputPath, outputPath, previewPath, denyList, profile string
 	var allowHosts []string
 	var embedMode, strict, skipLint, skipLeak bool
 	stepIdx := 0
@@ -338,6 +344,22 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			outputPath = strings.TrimPrefix(arg, "--output=")
 		case strings.HasPrefix(arg, "--out="):
 			outputPath = strings.TrimPrefix(arg, "--out=")
+		case arg == "--profile" || strings.HasPrefix(arg, "--profile="):
+			if arg == "--profile" {
+				if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
+					_, _ = fmt.Fprintln(stderr, "vizctl render-iso: --profile requires a name")
+					return 2
+				}
+				i++
+				profile = args[i]
+			} else {
+				profile = strings.TrimPrefix(arg, "--profile=")
+			}
+			profile = strings.TrimSpace(profile)
+			if profile == "" {
+				_, _ = fmt.Fprintln(stderr, "vizctl render-iso: --profile requires a name")
+				return 2
+			}
 		case arg == "--embed":
 			embedMode = true
 		case arg == "--preview-1x":
@@ -434,7 +456,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	htmlBytes, vc, err := RenderHTML(spec, RenderOptions{Embed: embedMode})
+	colors, err := loadProfile(profile)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
+		return 1
+	}
+	htmlBytes, vc, err := RenderHTML(spec, RenderOptions{Embed: embedMode, colors: colors})
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
 		return 1
@@ -498,7 +525,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if previewPath != "" {
 		previewVC := vc
 		if stepIdx != 0 {
-			previewVC = BuildStepCanvas(steps[stepIdx])
+			previewVC = colors.canvas(steps[stepIdx])
 		}
 		pngBytes, w, h, err := previewVC.RenderPreviewPNG(context.Background())
 		if err != nil {

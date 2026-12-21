@@ -69,7 +69,7 @@ Flags and positional arguments accept any order. Render commands run lint and `l
 | `lint-excalidraw` | — | `E1..E7` (`--strict`, `--format text\|json`) | `vizctl lint-excalidraw a.excalidraw --strict` |
 | `render-d2` | `d2` | `D1, D2, D4..D7, D9` + leak-check; `--layout tala\|elk\|dagre` | `vizctl render-d2 a.d2 -o a.svg --preview-1x a-1x.png` |
 | `lint-d2` | — | `D1, D2, D4..D7, D9` (`--format text\|json`) | `vizctl lint-d2 a.d2` |
-| `render-iso` | `iso` | `I1..I4` + leak-check; single `-o`/`--output`/`--out`, `--embed`, `--preview-1x`, `--step`, `--strict`, `--no-lint`/`--skip-lint`, `--no-leak-check`/`--skip-leak-check`, `--deny-list`, `--allow-host` | `vizctl render-iso s.iso.json -o s.html --preview-1x s-1x.png` |
+| `render-iso` | `iso` | `I1..I4` + leak-check; single `-o`/`--output`/`--out`, `--profile NAME`, `--embed`, `--preview-1x`, `--step`, `--strict`, `--no-lint`/`--skip-lint`, `--no-leak-check`/`--skip-leak-check`, `--deny-list`, `--allow-host` | `vizctl render-iso s.iso.json -o s.html --preview-1x s-1x.png` |
 | `lint-iso` | — | `I1..I4` (`--strict`, `--format text\|json`) | `vizctl lint-iso s.iso.json --strict` |
 | `render-chart` | `render` | `L1..L12` + leak-check; `--dark`, `--theme` | `vizctl render-chart c.vl.json -o c.svg -o c.png --scale 2 --dark` |
 | `lint-chart` | `lint-spec` | `L1..L12` (`--format text\|json`) | `vizctl lint-chart c.vl.json` |
@@ -154,8 +154,9 @@ Ready-to-run specs in `examples/iso/` (`examples/iso/out/` is gitignored):
 | `tokens.json` | `VIZCTL_TOKENS_FILE` | `vizctl tokens` (`--profile NAME\|FILE`), `vizctl doctor` |
 | `theme.json` | `VIZCTL_THEME_FILE` | `vizctl render-chart` (`--profile NAME`, `--theme FILE`), `vizctl doctor` |
 | `theme-dark.json` | `VIZCTL_THEME_DARK_FILE` | `vizctl render-chart --dark` (`--profile NAME`), `vizctl doctor` |
+| `iso.json` | `VIZCTL_ISO_FILE` | `vizctl render-iso` (`--profile NAME`) |
 
-To keep multiple named profiles side by side (added in `v0.6.0`), place them under `~/.config/vizctl/profiles/<NAME>/{tokens,theme,theme-dark}.json` and select one via `--profile <NAME>` or `VIZCTL_PROFILE=<NAME>`. Pass `default` to force the embedded neutral profile even when root files exist:
+To keep multiple named profiles side by side (added in `v0.6.0`), place them under `~/.config/vizctl/profiles/<NAME>/{tokens,theme,theme-dark,iso}.json` and select one via `--profile <NAME>` or `VIZCTL_PROFILE=<NAME>`. Pass `default` to force the embedded neutral profile even when root files exist:
 
 ```sh
 vizctl tokens --profile default --format json
@@ -168,7 +169,19 @@ Resolution order (`internal/tokens/tokens.go`):
 - **`tokens.json` (`loadProfile`):** explicit `--profile FILE|NAME` (when path exists, contains `/` or `\`, or ends in `.json`, reads that file) → `VIZCTL_TOKENS_FILE` → `VIZCTL_PROFILE` → root `~/.config/vizctl/tokens.json` → embedded neutral default.
 - **`theme.json` / `theme-dark.json` (`ResolveConfigFile`):** explicit `VIZCTL_*_FILE` override → `--profile <NAME>` / `VIZCTL_PROFILE` (does not accept `--profile FILE`) → root `~/.config/vizctl/<file>` → embedded neutral default.
 
-**2.5D Iso note:** `internal/iso` (`render-iso` and MCP `preview_iso` / `render_iso_app`) uses hardcoded closed `LightPalette` and `DarkPalette` constants and does **not** consume `tokens.json`, `theme*.json`, or `VIZCTL_PROFILE`. MCP `preview_iso` accepts a `profile` argument for API symmetry, but `renderIso` ignores it.
+### Isometric color profiles
+
+Place an optional `iso.json` in `~/.config/vizctl/profiles/acme/`. Each key is a built-in color from the ISO canvas or player template. Each value replaces that color wherever the renderer uses it, including light and dark styles and PNG previews. Both must be six-digit hex colors. Overriding a solid face color also replaces its SVG gradient with the same solid color as the PNG preview. Partial maps retain all other defaults. For example, this changes the light and dark canvas backgrounds and the light primary color.
+
+```json
+{"#F6F1E9": "#F8FAFC", "#11161D": "#101827", "#0060A8": "#3154AF"}
+```
+
+```sh
+vizctl render-iso examples/iso/checkout-evolution.iso.json --profile acme -o checkout.html --preview-1x checkout.png
+```
+
+`VIZCTL_ISO_FILE` takes precedence over `--profile`, then `VIZCTL_PROFILE`. With no name, vizctl checks the root `iso.json`. A named profile without this file uses the built-in palette, as does `--profile default` when no file override is set. The MCP ISO tools still use the built-in palette.
 
 Additional runtime environment variables:
 

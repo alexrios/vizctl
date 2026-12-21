@@ -41,17 +41,17 @@ If `~/.local/bin/vizctl` is a regular file copy from an older release instead of
 Paste this prompt into your coding agent for first-time setup:
 
 ```text
-Set up `vizctl` (`v0.9.1`, https://github.com/alexrios/vizctl) on this workstation for use with my diagram, chart, and table skills.
+Set up `vizctl` (`v0.10.0`, https://github.com/alexrios/vizctl) on this workstation for use with my diagram, chart, and table skills.
 
 1. Install the binary for this OS:
    - macOS (Homebrew Cask): `brew install alexrios/tap/vizctl`
    - Linux (or without Homebrew): download the matching archive from GitHub Releases or run `go install github.com/alexrios/vizctl/cmd/vizctl@latest` (requires Go 1.27+).
-2. Clone the repository at tag `v0.9.1` (detached HEAD is expected; upgrade later with `git fetch --tags && git checkout <new-tag>`):
-   - `git clone --branch v0.9.1 https://github.com/alexrios/vizctl.git ~/dev/vizctl`
+2. Clone the repository at tag `v0.10.0` (detached HEAD is expected; upgrade later with `git fetch --tags && git checkout <new-tag>`):
+   - `git clone --branch v0.10.0 https://github.com/alexrios/vizctl.git ~/dev/vizctl`
    - Run `mise run install-skills` inside `~/dev/vizctl` (links all 4 skills into `~/.agents/skills/`, 3 — `viz-arch`, `viz-chart`, `viz-table` — into `~/.claude/skills/`, and 2 — `viz-arch`, `draw-excalidraw` — into `~/.gemini/config/skills/`). Without `mise`, create those symlinks manually.
 3. Run `vizctl doctor` and report the status of embedded engines, profiles under `~/.config/vizctl/`, and the 4 symlinks under `~/.agents/skills/` (it checks `~/.agents/skills/` only, via `os.Lstat`, not `~/.claude/skills/` or `~/.gemini/config/skills/`).
 4. If I have an organization token/theme addon repo (`tokens.json`, `theme.json`, `theme-dark.json`), ask for its path before configuring `~/.config/vizctl/`. Otherwise keep the embedded neutral default profile (inspect with `vizctl tokens --format json`).
-5. Verify the setup by running `ls -la "$(which vizctl)" && vizctl version` (expected: `0.9.1`) and `vizctl tokens --scope chart --format json`.
+5. Verify the setup by running `ls -la "$(which vizctl)" && vizctl version` (expected: `0.10.0`) and `vizctl tokens --scope chart --format json`.
 ```
 
 ## Commands
@@ -78,8 +78,8 @@ Flags and positional arguments accept any order. Render commands run lint and `l
 | `leak-check` | — | paths, URLs, emails, secrets split across SVG/XML/HTML/JSON nodes | `vizctl leak-check . --deny-list ../deny.txt` |
 | `tokens` | — | profile JSON/table (`--scope`, `--profile`, `--format`) | `vizctl tokens --scope chart --format json` |
 | `mcp` | — | opt-in stdio MCP server (optional `--app-html FILE` / `VIZCTL_APP_HTML` for MCP App clients; 6 model+app tools including `preview_iso`, plus 6 app-only callbacks including `render_iso_app` — see [`alexrios/vizctl-antigravity`](https://github.com/alexrios/vizctl-antigravity)) | `vizctl mcp --app-html app.html` |
-| `doctor` | — | prints `vizctl 0.9.1 (godraw v0.1.0, vego v0.1.1, d2 v0.9.0, iso 2.5d)`, profiles, `~/.agents/skills/` symlinks | `vizctl doctor` |
-| `version` | `--version`, `-v` | prints `vizctl 0.9.1 (godraw v0.1.0, vego v0.1.1, d2 v0.9.0, iso 2.5d)` | `vizctl version` |
+| `doctor` | — | prints `vizctl 0.10.0 (godraw v0.1.0, vego v0.1.1, d2 v0.9.0, iso 2.5d)`, profiles, `~/.agents/skills/` symlinks | `vizctl doctor` |
+| `version` | `--version`, `-v` | prints `vizctl 0.10.0 (godraw v0.1.0, vego v0.1.1, d2 v0.9.0, iso 2.5d)` | `vizctl version` |
 | `help` | `-h`, `--help` | global or per-command flags | `vizctl help render-iso` |
 
 For `leak-check` (and `render-iso` / other render commands that forward `--deny-list` and repeatable `--allow-host`), `--deny-list` must live outside the scanned target paths (otherwise exits `2`). `leak-check` explicitly parses `.html` (XML node scan) and `.json`/`.iso.json` (JSON scan) in addition to `.svg`, `.d2`, and `.excalidraw`. `--pairs adjacent` (default) checks neighboring palette entries; `--pairs all` checks every pair. `--preview` / `--preview-1x` emits a `1x` reader-width PNG (`<= 700 px`) to check legibility at column width. Run `vizctl help <command>` for full flags and rule text.

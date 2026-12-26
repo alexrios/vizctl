@@ -6,7 +6,7 @@ These checks guide judgment across diagram formats. The optional D2 linter autom
 
 - **Question and format fit**: The diagram answers one clear question for an identifiable audience, and spatial structure earns its cost over prose (`<= 3` unbranched steps), `viz-table` (non-topological option matrices), or `viz-chart` (quantitative series and proportions).
 - **Viewpoint and abstraction**: Viewpoint and abstraction level match the question. Include a detail only when it changes understanding or a decision; link separate views instead of mixing incompatible C4 levels or branching scenarios into one figure.
-- **Epistemic and empirical provenance**: Clearly separate **observed** deployed structure, **proposed** changes (`+`, `~`, `-`), and **unknowns** (`?`); never present hypotheses or transient operational snapshots as established architecture. When a diagram cites empirical counts, rates, or latencies, state the **measurement source and cutoff date/window** (in a subtitle, note, or caption). If inspected code or system evidence contradicts the brief, fix the prose claim rather than drawing an untrue diagram.
+- **Epistemic and empirical provenance**: Separate **observed** deployed structure, **proposed** changes (`+`, `~`, `-`), and **unknowns** (`?`); never present hypotheses or transient operational snapshots as established architecture. When a diagram cites empirical counts, rates, or latencies, state the **measurement source and cutoff date/window** (in a subtitle, note, or caption). If inspected code or system evidence contradicts the brief, fix the prose claim rather than drawing an untrue diagram.
 - **Consistent semantics**: Relationship direction, purpose labels, relevant protocols, and ownership/deployment boundaries remain consistent throughout the view.
 
 ## Communication, labels, and accessibility
@@ -54,9 +54,9 @@ These checks guide judgment across diagram formats. The optional D2 linter autom
 |---|---|
 | D1: missing `title:` | Failure |
 | D2: missing `direction:` | Failure |
-| D4: unlabeled relationship | Failure |
+| D4: unlabeled relationship (including empty quoted `""`) | Failure |
 | D5: more than 20 nodes | Readability warning |
-| D6: multiple named classes without a legend (requires the literal English block key `legend:`, even in non-English diagrams; e.g. `legenda:` fails D6 and cascades D5/D9) | Failure |
+| D6: multiple named classes (excluding `class: boundary`) without a top-level `legend:` block key (literal English key required even in non-English diagrams; e.g. `legenda:` fails D6 and cascades D5/D9) | Failure |
 | D7: incompatible recognized C4 class levels or unscoped components | Failure |
 | D9: recognized container or data store without technology in its label | Warning |
 

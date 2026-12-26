@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/quick"
 )
@@ -93,6 +94,50 @@ func TestStageCommitAndCleanupPreservesExistingOnAbort(t *testing.T) {
 	}
 	if string(b) != "committed" {
 		t.Fatalf("expected committed content, got %q", string(b))
+	}
+}
+
+func TestStageFilePreservesExtension(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		target string
+		want   string
+	}{
+		{"chart.svg", ".svg"},
+		{"page.html", ".html"},
+		{"noext", ".tmp"},
+		{"foo.a*svg", ".tmp"},
+	} {
+		tmp, cleanup, err := StageFile(filepath.Join(dir, tc.target), []byte("ok"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cleanup()
+		if !strings.HasSuffix(tmp, tc.want) {
+			t.Fatalf("StageFile(%q) produced %q, want suffix %q", tc.target, tmp, tc.want)
+		}
+		if strings.ContainsRune(filepath.Base(tmp), '*') {
+			t.Fatalf("StageFile(%q) left literal '*' in %q", tc.target, tmp)
+		}
+	}
+}
+
+func TestDownscaleWidthSubImageStride(t *testing.T) {
+	orig := image.NewNRGBA(image.Rect(0, 0, 100, 20))
+	for y := range 20 {
+		for x := range 100 {
+			orig.SetNRGBA(x, y, color.NRGBA{R: uint8(x), G: uint8(y * 10), B: 99, A: 255})
+		}
+	}
+	sub := orig.SubImage(image.Rect(0, 0, 10, 20))
+	dst := DownscaleWidth(sub, 700)
+	for y := range 20 {
+		for x := range 10 {
+			want := color.NRGBA{R: uint8(x), G: uint8(y * 10), B: 99, A: 255}
+			if got := dst.NRGBAAt(x, y); got != want {
+				t.Fatalf("pixel (%d,%d) = %+v, want %+v (stride shear)", x, y, got, want)
+			}
+		}
 	}
 }
 

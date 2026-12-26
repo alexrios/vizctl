@@ -32,7 +32,7 @@ var (
 	errHelp = errors.New("help requested")
 
 	// Optional suffix unit is allowed because T2 pushes units to the header; accepts R$, sign, and thousands separators.
-	numRe              = regexp.MustCompile(`^(R\$ ?)?[+-]?\d{1,3}([.,]\d{3})*([.,]\d+)?( ?(%|ms|s|min|h|d|dias|k|M|MB|GB|x))?$`)
+	numRe              = regexp.MustCompile(`^(R\$ ?)?[+-]?\d{1,3}([.,]\d{3})*([.,]\d+)?( ?(%|ms|s|min|h|d|dias|x|k|K|KB|KiB|M|MB|MiB|B|bn|G|GB|GiB|T|TB|TiB))?$`)
 	lastSepRe          = regexp.MustCompile(`([.,])(\d+)$`)
 	wrongPtRe          = regexp.MustCompile(`\.(\d{1,2}|\d{4,})$`)
 	wrongEnRe          = regexp.MustCompile(`,(\d{1,2}|\d{4,})$`)
@@ -434,22 +434,22 @@ func parseNumericValue(c, locale string) (float64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	switch strings.ToLower(strings.TrimSpace(suf.String())) {
-	case "k", "kb":
+	switch strings.TrimSpace(suf.String()) {
+	case "k", "K", "KB":
 		val *= 1e3
-	case "m", "mb":
+	case "M", "MB":
 		val *= 1e6
-	case "b", "bn", "g", "gb":
+	case "bn", "G", "GB":
 		val *= 1e9
-	case "t", "tb":
+	case "T", "TB":
 		val *= 1e12
-	case "kib":
+	case "KiB":
 		val *= 1024
-	case "mib":
+	case "MiB":
 		val *= 1024 * 1024
-	case "gib":
+	case "GiB":
 		val *= 1024 * 1024 * 1024
-	case "tib":
+	case "TiB":
 		val *= 1024 * 1024 * 1024 * 1024
 	}
 	if neg {

@@ -2,6 +2,7 @@ package palette
 
 import (
 	"bytes"
+	"encoding/json/v2"
 	"fmt"
 	"math"
 	"strings"
@@ -56,10 +57,25 @@ func TestOklchHueRangeAndSingleColorAndAchromaticOrdinal(t *testing.T) {
 	out.Reset()
 	errBuf.Reset()
 	_ = Run([]string{"#1E3A8A,#3B82F6,#FFFFFF", "--ordinal", "--format", "json"}, &out, &errBuf)
-	if strings.Contains(out.String(), `"name": "Matiz único"`) && strings.Contains(out.String(), `"FAIL"`) {
-		// Check specifically whether Matiz único failed.
-		if strings.Contains(out.String(), `"status": "FAIL",\n      "name": "Matiz único"`) {
-			t.Fatalf("achromatic white poisoned ordinal hue spread: %s", out.String())
+	var rep struct {
+		Checks []struct {
+			Status string `json:"status"`
+			Name   string `json:"name"`
+		} `json:"checks"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
+		t.Fatalf("unmarshal palette json: %v (out=%s)", err, out.String())
+	}
+	foundHue := false
+	for _, c := range rep.Checks {
+		if c.Name == "Matiz único" {
+			foundHue = true
+			if c.Status != "PASS" {
+				t.Fatalf("achromatic white poisoned ordinal hue spread: %+v", c)
+			}
 		}
+	}
+	if !foundHue {
+		t.Fatalf("missing 'Matiz único' check in %s", out.String())
 	}
 }

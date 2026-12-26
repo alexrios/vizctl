@@ -1,6 +1,6 @@
 # HTML table for artifacts
 
-Use HTML only when the destination is an artifact (published page). Vault, GitLab, and Google Docs receive Markdown; the exporter applies the active token profile in the post-pass. The snippet below passes `vizctl lint-table` (`T2` to `T14`; `T1` applies only to Markdown) and matches the visual style the exporter applies to Docs tables: `#F1F5F9` header background, `1pt` `#E5E7EB` border, system sans `11pt` (`default_tokens.json`), and `6pt` by `8pt` padding.
+Use HTML only when the destination is an artifact (published page). Vault, GitLab, and Google Docs receive Markdown; an external document exporter (outside `vizctl`) converts Markdown to Google Docs and applies the active token profile in a post-pass. The snippet below passes `vizctl lint-table` (`T2` to `T14`; `T1` applies only to Markdown) and matches the visual style applied to Docs tables: `#F1F5F9` header background, `1pt` `#E5E7EB` border, system sans `11pt` (embedded default tokens, inspectable via `vizctl tokens --scope table`), and `6pt` by `8pt` padding.
 
 Write all table headers, captions, and notes in the language of the user's request. The snippet below keeps Portuguese sample text and numbers to demonstrate `--locale pt` formatting (decimal comma, thousands dot, `n/a`).
 
@@ -67,6 +67,7 @@ The exporter draws a full grid (all four borders on every cell) because the Docs
   table.viz .estado-ok { color: #166534; }
   table.viz .estado-alerta { color: #854D0E; }
   table.viz .estado-erro { color: #991B1B; }
+  .viz-note { font-size: 9.5pt; color: var(--tbl-muted); margin: 4pt 0 0 0; }
 </style>
 
 <div class="viz-table-wrap">
@@ -82,13 +83,14 @@ The exporter draws a full grid (all four borders on every cell) because the Docs
   </thead>
   <tbody>
     <tr><td>svc-orders</td><td class="num">1.240,5</td><td class="num">385,0</td><td class="num">5.300,0</td></tr>
-    <tr><td>svc-billing</td><td class="num">312,0</td><td class="num">610,2</td><td class="num estado-erro"><strong>6.010,4</strong> (SLO &gt; 5.000 ms)</td></tr>
+    <tr><td>svc-billing</td><td class="num">312,0</td><td class="num">610,2</td><td class="num estado-erro"><strong>6.010,4</strong>*</td></tr>
     <tr><td>api (monólito)</td><td class="num">98,7</td><td class="num">120,0</td><td class="num">890,0</td></tr>
   </tbody>
   <tfoot>
     <tr><td>Total</td><td class="num">1.651,2</td><td class="num">n/a</td><td class="num">n/a</td></tr>
   </tfoot>
 </table>
+<p class="viz-note">* svc-billing acima do SLO (&gt; 5.000 ms).</p>
 </div>
 ```
 
@@ -99,12 +101,12 @@ The exporter draws a full grid (all four borders on every cell) because the Docs
 | `T9` no vertical rules | `border-bottom` only; no `border`, `border-left`, or `border-right` |
 | `T10` tabular figures | `font-variant-numeric: tabular-nums` on `table.viz` |
 | `T11` right-aligned numbers | `class="num"` on every numeric `td` and `th` (`td` checked automatically; `th` manual) |
-| `T12` structure | always `<thead>`; `<tfoot>` whenever there is a Total row |
-| `T2` unit in header | `(mil/dia)`, `(ms)` |
-| `T5` explicit empty | write `n/d`, never an empty `td` cell |
+| `T12` structure | always `<thead>`; `<tfoot>` whenever there is a Total row (tag presence only) |
+| `T2` unit in header | `(mil/dia)`, `(ms)` (caption fallback accepted by `tablelint`) |
+| `T5` explicit empty | write `n/d` or `n/a`, never an empty `td` cell |
 | `T13` non-aggregable percentile | `n/a` in `p50 (ms)` and `p95 (ms)` on the Total row |
 | `T14` additive sum | `1.240,5 + 312,0 + 98,7 = 1.651,2` in `Requisições (mil/dia)` |
-| Highlighting | only `.estado-ok`, `.estado-alerta`, `.estado-erro` (profile status colors) with non-chromatic redundancy (`<strong>` + explicit threshold), never a colored background across a series |
+| Highlighting | only `.estado-ok`, `.estado-alerta`, `.estado-erro` (Portuguese `"estado"` = status; profile status colors) with non-chromatic redundancy (`<strong>` + footnote threshold note, keeping the `<td>` value cleanly numeric so `tablelint` parses the column), never a colored background across a series |
 
 ## Dark theme
 
@@ -112,4 +114,4 @@ Dark values follow `table_dark` in the active profile (`vizctl tokens --scope ta
 
 ## Fonts
 
-The snippet uses the same system sans stack as `internal/tokens/default_tokens.json` (`-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif`), requiring no external font. If a custom profile selects a webfont for an HTML artifact, the CDN `<link>` requires network access (unlike `vizctl` offline rendering); verify `tabular-nums` alignment in the final render.
+The snippet uses the same system sans stack as `vizctl tokens` (`-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif`), requiring no external font. If a custom profile selects a webfont for an HTML artifact, the CDN `<link>` requires network access (unlike `vizctl` offline rendering); verify `tabular-nums` alignment in the final render.

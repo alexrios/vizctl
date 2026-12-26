@@ -1,8 +1,10 @@
 # Rules R1 to R25
 
 Each rule cites its source and states whether `vizctl lint-chart` checks it
-(`lint: Lx`) or whether it is manual judgment (`manual`). Lint failures block
-rendering; manual rules are checked when inspecting the PNG before delivery.
+(`lint: Lx`) or whether it is manual judgment (`manual`). CLI output uses PT-BR
+tags (`[AVISO]`, `[FALHA]`, `OK`, `FALHA: N regra(s) violada(s)`). Lint failures
+block rendering; warnings (`[AVISO]`) allow exit 0; manual rules are checked
+when inspecting the PNG before delivery.
 
 Numeric thresholds marked `heuristic` are choices made by this skill, not
 numbers from the cited authors.
@@ -59,7 +61,7 @@ numbers from the cited authors.
 - R16. State colors (`#166534`, `#854D0E`, `#991B1B`) only for state semantics,
   paired with a label; never as a data series. [Wilke ch. 19; token profile
   convention] manual
-- R17. Pie or donut only with up to 3 slices and a clearly visible difference;
+- R17. Pie or donut only with up to 3 slices and a large, visible difference;
   otherwise use bars. The limit of 3 is a heuristic. [Few ch. 14; Wilke ch. 10]
   lint: L6
 - R18. Emphasis through contrast: one series in primary, the rest in `EMPHASIS`.
@@ -71,15 +73,20 @@ numbers from the cited authors.
 ## Text
 
 - R20. Declarative title: state the finding in one sentence with a verb. Never
-  use a field name or "X by Y". On scatter plots, titles claiming a trend or
-  correlation require a regression line and labeled outliers. [Knaflic ch. 1 and
-  7; Wilke ch. 29] lint: L1, L11 (warning)
+  use a field name or "X by Y". (`L1` checks only that the title is non-empty,
+  not equal to a field name, and at least 2 words; it does not check for a
+  verb.) On scatter plots, titles claiming a trend or correlation require a
+  regression line and labeled outliers (`L11` matches PT-BR-only keywords:
+  `cresce`, `correlacion`, `correlação`, `tendência`, `tendencia`, `tendem`,
+  `sobe`, `aumenta`, `quanto maior`). [Knaflic ch. 1 and 7; Wilke ch. 29] lint:
+  L1, L11 (warning)
 - R21. Unit in the quantitative axis title using tokens recognized by
-  `speclint.go` (`ms`, `s`, `min`, `h`, `dia`, `dias`, `meses`, `un`),
-  substrings (`%`, `R$`, `(`, `/`), or an applied `format`; for `mil`
+  `vizctl lint-chart` (`ms`, `s`, `min`, `h`, `dia`, `dias`, `meses`, `un`),
+  substrings (`%`, case-sensitive `R$`, `(`, `/`), or an applied `axis.format`
+  (`L5` is skipped whenever the `axis.format` key is present); for `mil`
   (thousands), wrap it in parentheses `(mil)`. Any currency unit promised in
-  `subtitle` (e.g., `R$ mi`) must appear in the rendered values or axes. [Few
-  ch. 12; Wilke ch. 22] lint: L5, L10 (warning)
+  `subtitle` (`R$ mi`, `R$`, `US$`, `BRL`) must appear in the rendered values
+  or axes. [Few ch. 12; Wilke ch. 22] lint: L5, L10 (warning)
 - R22. Write all chart titles, labels, subtitles, and captions in the language
   of the user's request. For PT-BR charts, use decimal comma, thousands dot,
   `R$` before the value, and lowercase abbreviated months (`vizctl render-chart`
@@ -114,15 +121,15 @@ numbers from the cited authors.
 
 | Lint | Rule | Severity |
 |---|---|---|
-| L1 | R20 | fail |
+| L1 | R20 | fail (non-empty, not a field name, >= 2 words; no verb check) |
 | L2 | R2 | fail |
 | L3 | R1 | fail |
-| L4 | R13, R25 | fail (`scheme`, > 6 values), warning (inline `range`) |
-| L5 | R21 | warning |
+| L4 | R13, R25 | fail (16 hardcoded `scheme` names incl. object form `{"name": "..."}`, > 6 values), warning (array-form inline `range`) |
+| L5 | R21 | warning (skipped when `axis.format` key present; case-sensitive `R$`) |
 | L6 | R17 | fail |
-| L7 | R10 | warning |
+| L7 | R10 | warning (only when `legend: null` with > 1 nominal series in `data.values`) |
 | L8 | R14 | fail |
-| L9 | relative `data.url` | warning (render embeds the file) |
-| L10 | R21 | warning (currency unit in `subtitle` missing from axes/formats/`text`) |
-| L11 | R20 | warning (scatter with trend/correlation title missing regression or labeled outliers) |
+| L9 | top-level relative `data.url` | warning (render embeds local URLs, including nested ones) |
+| L10 | R21 | warning (`R$ mi`, `R$`, `US$`, `BRL` in `subtitle` missing from axes/formats/`text`) |
+| L11 | R20 | warning (scatter with PT-BR-only trend/correlation keywords missing regression or labeled outliers) |
 | L12 | R10, R19 | warning (multi-series nominal line or `arc` missing direct-label `text` layer) |

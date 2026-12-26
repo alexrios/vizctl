@@ -32,6 +32,9 @@ func emptyRect() rect {
 }
 
 func (r *rect) include(x, y float64) {
+	if math.IsNaN(x) || math.IsInf(x, 0) || math.IsNaN(y) || math.IsInf(y, 0) {
+		return
+	}
 	if x < r.MinX {
 		r.MinX = x
 	}
@@ -325,7 +328,7 @@ type portKey struct {
 // routeLinks computes face-anchored isometric ground polylines for all links,
 // offsetting multiple ports that share the same entity face and avoiding
 // intermediate entity footprints when no explicit waypoints are provided.
-func routeLinks(links []Link, entityByID map[string]Entity) map[string][]pt {
+func routeLinks(links []Link, entityByID map[string]Entity) [][]pt {
 	// Determine effective routing mode per link before counting face ports so
 	// dogleg detours match their exit/entry faces cleanly.
 	type routeMode int
@@ -405,7 +408,7 @@ func routeLinks(links []Link, entityByID map[string]Entity) map[string][]pt {
 	}
 
 	faceUsed := make(map[portKey]int)
-	routed := make(map[string][]pt, len(links))
+	routed := make([][]pt, len(links))
 
 	for i, l := range links {
 		if !validLink[i] {
@@ -461,7 +464,7 @@ func routeLinks(links []Link, entityByID map[string]Entity) map[string][]pt {
 		for _, gp := range gridPts {
 			screenPts = append(screenPts, project(gp.X, gp.Y, 0.02))
 		}
-		routed[l.ID] = screenPts
+		routed[i] = screenPts
 	}
 	return routed
 }

@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // StageFile writes data to a temporary file in targetDir using pattern.
@@ -21,7 +22,11 @@ func StageFile(path string, data []byte) (tmpPath string, cleanup func(), err er
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
 		mode = info.Mode().Perm()
 	}
-	tmp, err := os.CreateTemp(dir, ".vizctl-*.tmp")
+	ext := filepath.Ext(filepath.Base(path))
+	if ext == "" || strings.ContainsRune(ext, '*') {
+		ext = ".tmp"
+	}
+	tmp, err := os.CreateTemp(dir, ".vizctl-*"+ext)
 	if err != nil {
 		return "", nil, err
 	}
@@ -89,7 +94,13 @@ func DownscaleWidth(src image.Image, targetWidth int) *image.NRGBA {
 	if targetWidth <= 0 || sw <= targetWidth {
 		if nrgba, ok := src.(*image.NRGBA); ok && sb.Min.X == 0 && sb.Min.Y == 0 {
 			out := image.NewNRGBA(image.Rect(0, 0, sw, sh))
-			copy(out.Pix, nrgba.Pix)
+			if nrgba.Stride == out.Stride {
+				copy(out.Pix, nrgba.Pix)
+			} else {
+				for y := range sh {
+					copy(out.Pix[y*out.Stride:(y+1)*out.Stride], nrgba.Pix[y*nrgba.Stride:y*nrgba.Stride+out.Stride])
+				}
+			}
 			return out
 		}
 		out := image.NewNRGBA(image.Rect(0, 0, sw, sh))

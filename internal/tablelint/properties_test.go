@@ -46,4 +46,52 @@ func TestParseNumericValueScalesUnits(t *testing.T) {
 	if code := Run([]string{p3}, &out, &errBuf); code != 0 {
 		t.Fatalf("expected fenced pipe block ignored and real table valid, exit=%d out=%s err=%s", code, out.String(), errBuf.String())
 	}
+
+	// 4-backtick outer fence containing 3-backtick inner fence + inline triple-backtick span.
+	p4 := filepath.Join(dir, "nested_fence.md")
+	t4 := "````markdown\n```text\n| ignored | table |\n| --- | --- |\n| 1 | 2 |\n```\n````\n\n```code``` inline note\n\n| Svc | Mem (MiB) |\n| --- | ---: |\n| A | 512 KiB |\n| B | 512 KiB |\n| **Total** | **1 MiB** |\n"
+	if err := os.WriteFile(p4, []byte(t4), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{p4}, &out, &errBuf); code != 0 {
+		t.Fatalf("expected nested fence/inline backticks handled and 512KiB+512KiB=1MiB valid, exit=%d out=%s err=%s", code, out.String(), errBuf.String())
+	}
+
+	// Negative test: 512 KiB + 512 KiB != 2 MiB MUST fail T14 (proves KiB/MiB are actually parsed).
+	p5 := filepath.Join(dir, "kib_fail.md")
+	t5 := "| Svc | Mem (MiB) |\n| --- | ---: |\n| A | 512 KiB |\n| B | 512 KiB |\n| **Total** | **2 MiB** |\n"
+	if err := os.WriteFile(p5, []byte(t5), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{p5}, &out, &errBuf); code == 0 || !strings.Contains(out.String()+errBuf.String(), "T14") {
+		t.Fatalf("expected T14 failure for 512KiB+512KiB=2MiB, exit=%d out=%s err=%s", code, out.String(), errBuf.String())
+	}
+
+	// 500 B + 500 B == 1 KB must PASS T14 (bare B must not scale by 1e9).
+	p6 := filepath.Join(dir, "bytes_ok.md")
+	t6 := "| File | Size (KB) |\n| --- | ---: |\n| a.txt | 500 B |\n| b.txt | 500 B |\n| **Total** | **1 KB** |\n"
+	if err := os.WriteFile(p6, []byte(t6), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{p6}, &out, &errBuf); code != 0 {
+		t.Fatalf("expected 500B+500B=1KB valid, exit=%d out=%s err=%s", code, out.String(), errBuf.String())
+	}
+
+	// 4-space indented code block containing ``` must not swallow a real table below it.
+	p7 := filepath.Join(dir, "indented.md")
+	t7 := "    ```yaml\n    key: value\n\n| Svc | Latency (ms) |\n| --- | ---: |\n| A | 10 |\n"
+	if err := os.WriteFile(p7, []byte(t7), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{p7}, &out, &errBuf); code != 0 {
+		t.Fatalf("expected 4-space indented code block not to open fence, exit=%d out=%s err=%s", code, out.String(), errBuf.String())
+	}
 }

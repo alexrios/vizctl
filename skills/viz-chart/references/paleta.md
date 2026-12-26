@@ -2,11 +2,14 @@
 
 Derived from the active token profile (neutral default: primary `#0072B2`, or a
 custom profile in `~/.config/vizctl/tokens.json`) and frozen only after
-`vizctl validate-palette` passes in both modes. Single source of truth (SSOT):
-`internal/tokens/default_tokens.json` (`vizctl tokens`).
+`vizctl validate-palette` passes in both modes (validator output is PT-BR).
+Inspect the embedded neutral defaults with `vizctl tokens --format json`;
 `~/.config/vizctl/theme.json` (and any optional `.mplstyle` in the user/org
-profile) mirror the same hex values. If you change a hex value, run the
-validator and paste the new report here.
+profile) mirror the same hex values, except for the known ordinal ramp
+divergence documented under `ORDINAL` below (the embedded `default_tokens.json`,
+`default_theme.json`, and `default_theme_dark.json` currently fail `--ordinal`
+`Delta L adjacente`). If you change a hex value, re-run the validator;
+`vizctl` maintainers also paste updated reports here.
 
 ## Surfaces
 
@@ -27,10 +30,11 @@ validator and paste the new report here.
 | 6 | cyan | `#0284C7` |
 
 One set serves both modes: every hex falls inside the intersection of the light
-(OKLCH L 0.43 to 0.77) and dark (0.48 to 0.67) lightness bands. Order is the
-color-vision-deficiency safety mechanism: assign in sequence, never cycle, and
-never reorder by value. A 7th series becomes "Other" or small multiples. Scatter
-plots, bubble charts, and maps use only the first 3 slots (`--pairs all`).
+(OKLCH — perceptual lightness `L`, chroma `C`, hue `H` — `L` 0.43 to 0.77) and
+dark (0.48 to 0.67) lightness bands. Order is the color-vision-deficiency
+safety mechanism: assign in sequence, never cycle, and never reorder by value.
+A 7th series becomes "Other" or small multiples. Scatter plots, bubble charts,
+and maps use only the first 3 slots (`--pairs all`).
 
 ```
 Paleta (light, superfície #FFFFFF, categórica, pares adjacent): 6 cores
@@ -85,10 +89,10 @@ Paleta (dark, superfície #0F172A, rampa ordinal): 5 cores
   -> OK
 ```
 
-> **Known divergence note:** the values currently embedded in
-> `internal/tokens/default_tokens.json` and `default_theme.json` /
-> `default_theme_dark.json`
-> (`["#60A5FA", "#3B82F6", "#2563EB", "#1D4ED8", "#1E40AF"]` in light and
+> **Known divergence note:** the values currently embedded in `vizctl`
+> (`vizctl tokens --format json`, `default_theme.json`, and
+> `default_theme_dark.json`:
+> `["#60A5FA", "#3B82F6", "#2563EB", "#1D4ED8", "#1E40AF"]` in light and
 > `["#DBEAFE", "#BFDBFE", "#93C5FD", "#60A5FA", "#3B82F6"]` in dark) **diverge**
 > from the approved ramps above and fail `"Delta L adjacente"` in
 > `vizctl validate-palette --ordinal --format json` (`#2563EB` vs `#1D4ED8`:
@@ -119,7 +123,7 @@ the same number of steps on each arm.
 | error | `#991B1B` | failure, incident |
 
 A series that encodes good or bad (error rate, SLO) uses `STATE`; a series that
-is simply "the 4th series" uses `CATEGORICAL`; never mix both in the same chart.
+is "the 4th series" uses `CATEGORICAL`; never mix both in the same chart.
 Always pair state colors with a label or icon, never color alone.
 
 ## EMPHASIS

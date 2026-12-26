@@ -19,24 +19,47 @@ func lintMarkdown(text string, opts options, rep *reporter) error {
 
 	inFence := false
 	fenceChar := byte(0)
+	fenceLen := 0
 	for i := range len(lines) + 1 {
 		ln := ""
 		if i < len(lines) {
 			ln = lines[i]
 		}
+		// CommonMark §4.5: code fences allow at most 3 leading spaces (no leading tabs).
+		leadSpaces := 0
+		for leadSpaces < len(ln) && ln[leadSpaces] == ' ' && leadSpaces < 4 {
+			leadSpaces++
+		}
+		isFenceIndent := leadSpaces <= 3 && (leadSpaces >= len(ln) || ln[leadSpaces] != '\t')
 		trimmed := strings.TrimSpace(ln)
-		if !inFence && (strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~")) {
-			if len(current) > 0 {
-				blocks = append(blocks, markdownBlock{caption: caption, lines: current})
-				current, caption = nil, ""
+		if isFenceIndent && !inFence && len(trimmed) >= 3 && (trimmed[0] == '`' || trimmed[0] == '~') {
+			ch := trimmed[0]
+			count := 0
+			for count < len(trimmed) && trimmed[count] == ch {
+				count++
 			}
-			inFence = true
-			fenceChar = trimmed[0]
-			continue
+			info := trimmed[count:]
+			if count >= 3 && (ch == '~' || !strings.ContainsRune(info, '`')) {
+				if len(current) > 0 {
+					blocks = append(blocks, markdownBlock{caption: caption, lines: current})
+					current, caption = nil, ""
+				}
+				inFence = true
+				fenceChar = ch
+				fenceLen = count
+				continue
+			}
 		}
 		if inFence {
-			if len(trimmed) >= 3 && trimmed[0] == fenceChar && trimmed[1] == fenceChar && trimmed[2] == fenceChar {
-				inFence = false
+			if isFenceIndent {
+				count := 0
+				for count < len(trimmed) && trimmed[count] == fenceChar {
+					count++
+				}
+				if count >= fenceLen && strings.TrimSpace(trimmed[count:]) == "" {
+					inFence = false
+					fenceLen = 0
+				}
 			}
 			continue
 		}

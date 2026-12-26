@@ -46,11 +46,6 @@ func (r *rect) include(x, y float64) {
 	}
 }
 
-func (r *rect) includeRect(o rect) {
-	r.include(o.MinX, o.MinY)
-	r.include(o.MaxX, o.MaxY)
-}
-
 // project maps logical 3D grid coordinates (x, y, z) to 2:1 dimetric 2D pixels.
 func project(x, y, z float64) pt {
 	return pt{
@@ -346,15 +341,17 @@ func routeLinks(links []Link, entityByID map[string]Entity) map[string][]pt {
 		toFace   faceDir
 		mode     routeMode
 	}
-	faces := make(map[string]linkFaces, len(links))
+	faces := make([]linkFaces, len(links))
+	validLink := make([]bool, len(links))
 	faceCounts := make(map[portKey]int)
 
-	for _, l := range links {
+	for i, l := range links {
 		a, okA := entityByID[l.From]
 		b, okB := entityByID[l.To]
 		if !okA || !okB {
 			continue
 		}
+		validLink[i] = true
 		mode := modeDefault
 		ff, tf := pickLinkFaces(a, b, l.Bend)
 		if len(l.Waypoints) == 0 && math.Abs(entX(b)-entX(a)) > 0.08 && math.Abs(entY(b)-entY(a)) > 0.08 {
@@ -402,7 +399,7 @@ func routeLinks(links []Link, entityByID map[string]Entity) map[string][]pt {
 				}
 			}
 		}
-		faces[l.ID] = linkFaces{fromFace: ff, toFace: tf, mode: mode}
+		faces[i] = linkFaces{fromFace: ff, toFace: tf, mode: mode}
 		faceCounts[portKey{a.ID, ff}]++
 		faceCounts[portKey{b.ID, tf}]++
 	}
@@ -410,13 +407,13 @@ func routeLinks(links []Link, entityByID map[string]Entity) map[string][]pt {
 	faceUsed := make(map[portKey]int)
 	routed := make(map[string][]pt, len(links))
 
-	for _, l := range links {
-		a, okA := entityByID[l.From]
-		b, okB := entityByID[l.To]
-		if !okA || !okB {
+	for i, l := range links {
+		if !validLink[i] {
 			continue
 		}
-		lf := faces[l.ID]
+		a := entityByID[l.From]
+		b := entityByID[l.To]
+		lf := faces[i]
 
 		fromIdx := faceUsed[portKey{a.ID, lf.fromFace}]
 		faceUsed[portKey{a.ID, lf.fromFace}] = fromIdx + 1
@@ -569,7 +566,9 @@ func measureTextWidth(ruler *textmeasure.Ruler, text string, size int, bold bool
 			style = d2fonts.FONT_STYLE_BOLD
 		}
 		font := d2fonts.SourceSansPro.Font(size, style)
+		sharedRulerMu.Lock()
 		w, _ := ruler.Measure(font, text)
+		sharedRulerMu.Unlock()
 		if w > 0 {
 			return float64(w)
 		}

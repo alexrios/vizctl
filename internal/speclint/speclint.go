@@ -10,6 +10,8 @@ import (
 	"os"
 	"strings"
 	"unicode"
+
+	"github.com/alexrios/vizctl/internal/cli"
 )
 
 var forbiddenSchemes = map[string]bool{
@@ -126,34 +128,27 @@ func Run(args []string, stdout, stderr io.Writer) int {
 func parseArgs(args []string) (specPath, format string, help bool, err error) {
 	format = "text"
 	var positional []string
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			positional = append(positional, args[i+1:]...)
-			break
+	sc := cli.NewScanner(args)
+	for sc.Next() {
+		if !sc.IsFlag() {
+			positional = append(positional, sc.Raw())
+			continue
 		}
-		if arg == "-h" || arg == "--help" {
+		switch sc.Name() {
+		case "-h", "--help":
 			return "", "", true, nil
-		}
-		if strings.HasPrefix(arg, "-") && arg != "-" {
-			name, val, hasEq := strings.Cut(arg, "=")
-			if name == "--format" {
-				if !hasEq {
-					if i+1 >= len(args) {
-						return "", "", false, errors.New("flag --format requer um valor")
-					}
-					i++
-					val = args[i]
-				}
-				if val != "text" && val != "json" {
-					return "", "", false, fmt.Errorf("--format inválido %q: esperado text ou json", val)
-				}
-				format = val
-				continue
+		case "--format":
+			val, err := sc.Value()
+			if err != nil {
+				return "", "", false, err
 			}
-			return "", "", false, fmt.Errorf("flag desconhecida: %s", arg)
+			if val != "text" && val != "json" {
+				return "", "", false, fmt.Errorf("--format inválido %q: esperado text ou json", val)
+			}
+			format = val
+		default:
+			return "", "", false, fmt.Errorf("flag desconhecida: %s", sc.Raw())
 		}
-		positional = append(positional, arg)
 	}
 	if len(positional) != 1 {
 		return "", "", false, errors.New("uso: vizctl lint-chart <spec.vl.json> [--format text|json]")
@@ -457,7 +452,8 @@ func lintSpec(spec map[string]any) (falhas, avisos []string) {
 }
 
 func isRemoteURL(u string) bool {
-	return strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "//")
+	lu := strings.ToLower(strings.TrimSpace(u))
+	return strings.HasPrefix(lu, "http://") || strings.HasPrefix(lu, "https://") || strings.HasPrefix(lu, "//")
 }
 
 func stringifyTitle(v any) string {
@@ -486,6 +482,11 @@ func stringifyScheme(v any) string {
 		return ""
 	case string:
 		return s
+	case map[string]any:
+		if name, ok := s["name"].(string); ok {
+			return name
+		}
+		return fmt.Sprint(s)
 	default:
 		return fmt.Sprint(s)
 	}
@@ -520,7 +521,7 @@ func hasUnit(s string) bool {
 		return unicode.IsLetter(r) || unicode.IsNumber(r) || r == '_'
 	}
 	for token := range strings.FieldsFuncSeq(s, func(r rune) bool { return !isWordRune(r) }) {
-		if unitTokens[token] {
+		if unitTokens[strings.ToLower(token)] {
 			return true
 		}
 	}

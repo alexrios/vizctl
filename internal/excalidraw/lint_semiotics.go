@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/alexrios/godraw"
 )
@@ -570,13 +571,21 @@ func detectPlaceholderOrShortCode(text string) string {
 }
 
 func precedingWordLower(text string, idx int) string {
-	i := idx
-	for i > 0 && unicode.IsSpace(rune(text[i-1])) {
-		i--
+	i := min(idx, len(text))
+	for i > 0 {
+		r, size := utf8.DecodeLastRuneInString(text[:i])
+		if !unicode.IsSpace(r) {
+			break
+		}
+		i -= size
 	}
 	end := i
-	for i > 0 && unicode.IsLetter(rune(text[i-1])) {
-		i--
+	for i > 0 {
+		r, size := utf8.DecodeLastRuneInString(text[:i])
+		if !unicode.IsLetter(r) {
+			break
+		}
+		i -= size
 	}
 	if i == end {
 		return ""
@@ -593,7 +602,7 @@ func hasStrictCodeTokenBoundaries(text string, start, end int) bool {
 	}
 	if end < len(text) {
 		next := text[end]
-		if isASCIIAlphaNum(next) || next == '-' || next == '_' || next == '/' {
+		if isASCIIAlphaNum(next) || next == '-' || next == '_' || next == '/' || next == '.' {
 			return false
 		}
 	}
@@ -760,9 +769,23 @@ func areCrossedDiagonals(a, b godraw.Element) bool {
 	if len(a.Points) != 2 || len(b.Points) != 2 {
 		return false
 	}
-	slopeA := (a.Points[1].Y() - a.Points[0].Y()) * (a.Points[1].X() - a.Points[0].X())
-	slopeB := (b.Points[1].Y() - b.Points[0].Y()) * (b.Points[1].X() - b.Points[0].X())
-	return (slopeA > 0 && slopeB < 0) || (slopeA < 0 && slopeB > 0)
+	ax1, ay1 := a.X+a.Points[0].X(), a.Y+a.Points[0].Y()
+	ax2, ay2 := a.X+a.Points[1].X(), a.Y+a.Points[1].Y()
+	bx1, by1 := b.X+b.Points[0].X(), b.Y+b.Points[0].Y()
+	bx2, by2 := b.X+b.Points[1].X(), b.Y+b.Points[1].Y()
+	slopeA := (ay2 - ay1) * (ax2 - ax1)
+	slopeB := (by2 - by1) * (bx2 - bx1)
+	if !((slopeA > 0 && slopeB < 0) || (slopeA < 0 && slopeB > 0)) {
+		return false
+	}
+	cross := func(ox, oy, px, py, qx, qy float64) float64 {
+		return (px-ox)*(qy-oy) - (py-oy)*(qx-ox)
+	}
+	d1 := cross(ax1, ay1, ax2, ay2, bx1, by1)
+	d2 := cross(ax1, ay1, ax2, ay2, bx2, by2)
+	d3 := cross(bx1, by1, bx2, by2, ax1, ay1)
+	d4 := cross(bx1, by1, bx2, by2, ax2, ay2)
+	return (d1*d2) <= 0 && (d3*d4) <= 0
 }
 
 func estimateTextBounds(el godraw.Element) (estWidth, estHeight, fontSize float64) {

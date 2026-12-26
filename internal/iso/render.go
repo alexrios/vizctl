@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alexrios/vizctl/internal/cli"
+	"github.com/alexrios/vizctl/internal/fileutil"
 	"github.com/alexrios/vizctl/internal/leakcheck"
 )
 
@@ -327,99 +329,82 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	var embedMode, strict, skipLint, skipLeak bool
 	stepIdx := 0
 
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		switch {
-		case arg == "-h" || arg == "--help":
+	sc := cli.NewScanner(args)
+	for sc.Next() {
+		if !sc.IsFlag() {
+			if inputPath != "" {
+				_, _ = fmt.Fprintln(stderr, "vizctl render-iso: expected a single input spec file")
+				return 2
+			}
+			inputPath = sc.Raw()
+			continue
+		}
+		switch sc.Name() {
+		case "-h", "--help":
 			_, _ = io.WriteString(stdout, renderUsageText)
 			return 0
-		case arg == "-o" || arg == "--output" || arg == "--out":
-			if i+1 >= len(args) {
+		case "-o", "--output", "--out":
+			v, err := sc.Value()
+			if err != nil {
 				_, _ = fmt.Fprintln(stderr, "vizctl render-iso: -o requires a file path")
 				return 2
 			}
-			i++
-			outputPath = args[i]
-		case strings.HasPrefix(arg, "--output="):
-			outputPath = strings.TrimPrefix(arg, "--output=")
-		case strings.HasPrefix(arg, "--out="):
-			outputPath = strings.TrimPrefix(arg, "--out=")
-		case arg == "--profile" || strings.HasPrefix(arg, "--profile="):
-			if arg == "--profile" {
-				if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
-					_, _ = fmt.Fprintln(stderr, "vizctl render-iso: --profile requires a name")
-					return 2
-				}
-				i++
-				profile = args[i]
-			} else {
-				profile = strings.TrimPrefix(arg, "--profile=")
+			outputPath = v
+		case "--profile":
+			v, err := sc.NonEmptyValue()
+			if err != nil || strings.HasPrefix(v, "-") {
+				_, _ = fmt.Fprintln(stderr, "vizctl render-iso: --profile requires a name")
+				return 2
 			}
-			profile = strings.TrimSpace(profile)
+			profile = strings.TrimSpace(v)
 			if profile == "" {
 				_, _ = fmt.Fprintln(stderr, "vizctl render-iso: --profile requires a name")
 				return 2
 			}
-		case arg == "--embed":
+		case "--embed":
 			embedMode = true
-		case arg == "--preview-1x":
-			if i+1 >= len(args) {
+		case "--preview-1x":
+			v, err := sc.Value()
+			if err != nil {
 				_, _ = fmt.Fprintln(stderr, "vizctl render-iso: --preview-1x requires a PNG path")
 				return 2
 			}
-			i++
-			previewPath = args[i]
-		case strings.HasPrefix(arg, "--preview-1x="):
-			previewPath = strings.TrimPrefix(arg, "--preview-1x=")
-		case arg == "--step":
-			if i+1 >= len(args) {
+			previewPath = v
+		case "--step":
+			raw, err := sc.Value()
+			if err != nil {
 				_, _ = fmt.Fprintln(stderr, "vizctl render-iso: --step requires an integer index")
 				return 2
 			}
-			i++
-			v, err := strconv.Atoi(args[i])
-			if err != nil {
-				_, _ = fmt.Fprintf(stderr, "vizctl render-iso: invalid --step %q: %v\n", args[i], err)
-				return 2
-			}
-			stepIdx = v
-		case strings.HasPrefix(arg, "--step="):
-			raw := strings.TrimPrefix(arg, "--step=")
 			v, err := strconv.Atoi(raw)
 			if err != nil {
 				_, _ = fmt.Fprintf(stderr, "vizctl render-iso: invalid --step %q: %v\n", raw, err)
 				return 2
 			}
 			stepIdx = v
-		case arg == "--strict":
+		case "--strict":
 			strict = true
-		case arg == "--skip-lint" || arg == "--no-lint":
+		case "--skip-lint", "--no-lint":
 			skipLint = true
-		case arg == "--skip-leak-check" || arg == "--no-leak-check":
+		case "--skip-leak-check", "--no-leak-check":
 			skipLeak = true
-		case arg == "--deny-list":
-			if i+1 >= len(args) {
+		case "--deny-list":
+			v, err := sc.Value()
+			if err != nil {
 				_, _ = fmt.Fprintln(stderr, "vizctl render-iso: --deny-list requires a file path")
 				return 2
 			}
-			i++
-			denyList = args[i]
-		case arg == "--allow-host":
-			if i+1 >= len(args) {
+			denyList = v
+		case "--allow-host":
+			v, err := sc.Value()
+			if err != nil {
 				_, _ = fmt.Fprintln(stderr, "vizctl render-iso: --allow-host requires a host")
 				return 2
 			}
-			i++
-			allowHosts = append(allowHosts, args[i])
-		case strings.HasPrefix(arg, "-"):
-			_, _ = fmt.Fprintf(stderr, "vizctl render-iso: unknown flag %q\n", arg)
-			return 2
+			allowHosts = append(allowHosts, v)
 		default:
-			if inputPath != "" {
-				_, _ = fmt.Fprintln(stderr, "vizctl render-iso: expected a single input spec file")
-				return 2
-			}
-			inputPath = arg
+			_, _ = fmt.Fprintf(stderr, "vizctl render-iso: unknown flag %q\n", sc.Raw())
+			return 2
 		}
 	}
 
@@ -467,39 +452,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	outDir := filepath.Dir(outputPath)
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
-		return 1
-	}
-
 	// Stage HTML in a temp file so a failed leak-check never leaves leaked output at outputPath.
-	tmpFile, err := os.CreateTemp(outDir, ".vizctl-iso-*.html")
+	tmpPath, cleanup, err := fileutil.StageFile(outputPath, htmlBytes)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
 		return 1
 	}
-	tmpPath := tmpFile.Name()
-	keepTmp := false
-	defer func() {
-		if !keepTmp {
-			_ = os.Remove(tmpPath)
-		}
-	}()
-	if _, err := tmpFile.Write(htmlBytes); err != nil {
-		_ = tmpFile.Close()
-		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
-		return 1
-	}
-	if err := tmpFile.Chmod(0o644); err != nil {
-		_ = tmpFile.Close()
-		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
-		return 1
-	}
-	if err := tmpFile.Close(); err != nil {
-		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
-		return 1
-	}
+	defer cleanup()
 
 	if !skipLeak {
 		leakArgs := []string{inputPath, tmpPath}
@@ -516,11 +475,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	if err := os.Rename(tmpPath, outputPath); err != nil {
+	if err := fileutil.CommitFile(tmpPath, outputPath); err != nil {
 		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
 		return 1
 	}
-	keepTmp = true
 
 	if previewPath != "" {
 		previewVC := vc

@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/alexrios/godraw"
+	"github.com/alexrios/vizctl/internal/fileutil"
 	"github.com/alexrios/vizctl/internal/leakcheck"
 )
 
@@ -278,20 +279,32 @@ func runWithStdin(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		fmt.Fprintln(stderr, stripControlChars(w))
 	}
 
-	// 3. Write file artifacts (holding '-' stdout bytes until SVG leak-check passes).
+	// 3. Stage file artifacts (holding '-' stdout bytes until SVG leak-check passes;
+	// staged temp files ensure a failed leak-check never deletes pre-existing outputs).
+	type stagedFile struct {
+		targetPath string
+		tmpPath    string
+		cleanup    func()
+	}
 	var (
-		writtenFiles []string
-		writtenSVGs  []string
-		stdoutData   []byte
-		tempSVGPath  string
+		staged      []stagedFile
+		writtenSVGs []string
+		stdoutData  []byte
+		tempSVGPath string
 	)
+	defer func() {
+		for _, s := range staged {
+			if s.cleanup != nil {
+				s.cleanup()
+			}
+		}
+	}()
 	for _, art := range artifacts {
 		if art.path == "-" {
 			stdoutData = art.data
 			if !opts.noLeakCheck && art.format == godraw.FormatSVG {
 				tmpSVG, err := os.CreateTemp("", "vizctl-stdout-*.svg")
 				if err != nil {
-					cleanupFiles(writtenFiles)
 					fmt.Fprintf(stderr, "render-excalidraw: cannot stage stdout SVG for leak-check: %v\n", err)
 					return 1
 				}
@@ -299,7 +312,6 @@ func runWithStdin(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 				defer func() { _ = os.Remove(tempSVGPath) }()
 				if _, err := tmpSVG.Write(art.data); err != nil {
 					_ = tmpSVG.Close()
-					cleanupFiles(writtenFiles)
 					fmt.Fprintf(stderr, "render-excalidraw: cannot stage stdout SVG for leak-check: %v\n", err)
 					return 1
 				}
@@ -309,29 +321,35 @@ func runWithStdin(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 			continue
 		}
 
-		if err := writeFileAtomic(art.path, art.data); err != nil {
-			cleanupFiles(writtenFiles)
+		tmpPath, cleanup, err := fileutil.StageFile(art.path, art.data)
+		if err != nil {
 			fmt.Fprintf(stderr, "render-excalidraw: cannot write %s: %v\n", art.path, err)
 			return 1
 		}
-		writtenFiles = append(writtenFiles, art.path)
+		staged = append(staged, stagedFile{targetPath: art.path, tmpPath: tmpPath, cleanup: cleanup})
 		if art.format == godraw.FormatSVG {
-			writtenSVGs = append(writtenSVGs, art.path)
+			writtenSVGs = append(writtenSVGs, tmpPath)
 		}
 	}
 
-	// 4. Post-render in-process leak check across input scene AND all written .svg outputs.
+	// 4. Post-render in-process leak check across input scene AND all staged .svg outputs.
 	if !opts.noLeakCheck && len(writtenSVGs) > 0 {
 		scanPaths := make([]string, 0, 1+len(writtenSVGs))
 		scanPaths = append(scanPaths, leakInputPath)
 		scanPaths = append(scanPaths, writtenSVGs...)
 		if code := runLeakCheckGate(scanPaths, tempInputPath, tempSVGPath, opts, leakHitOut, stderr); code != 0 {
-			cleanupFiles(writtenFiles)
 			return code
 		}
 	}
 
-	// 5. Commit stdout stream or print clean status lines for every written output file.
+	// 5. Commit staged files (or stdout stream) after leak-check succeeds.
+	for i := range staged {
+		if err := fileutil.CommitFile(staged[i].tmpPath, staged[i].targetPath); err != nil {
+			fmt.Fprintf(stderr, "render-excalidraw: cannot write %s: %v\n", staged[i].targetPath, err)
+			return 1
+		}
+		staged[i].cleanup = nil
+	}
 	if hasStdoutOut {
 		if _, err := stdout.Write(stdoutData); err != nil {
 			fmt.Fprintf(stderr, "render-excalidraw: cannot write to stdout: %v\n", err)
@@ -1028,53 +1046,7 @@ func inputLabel(path string) string {
 }
 
 func writeFileAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-
-	mode := os.FileMode(0o644)
-	if info, err := os.Stat(path); err == nil {
-		if !info.Mode().IsRegular() {
-			return os.WriteFile(path, data, mode)
-		}
-		mode = info.Mode().Perm()
-	}
-
-	tmp, err := os.CreateTemp(dir, ".vizctl-excalidraw-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(tmpPath)
-		}
-	}()
-
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(mode); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		return err
-	}
-	cleanup = false
-	return nil
-}
-
-func cleanupFiles(paths []string) {
-	for _, p := range paths {
-		_ = os.Remove(p)
-	}
+	return fileutil.WriteFileAtomic(path, data)
 }
 
 func formatDim(v float64) string {

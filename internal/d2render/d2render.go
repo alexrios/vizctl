@@ -23,7 +23,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alexrios/vizctl/internal/cli"
 	"github.com/alexrios/vizctl/internal/d2lint"
+	"github.com/alexrios/vizctl/internal/fileutil"
 	"github.com/alexrios/vizctl/internal/leakcheck"
 	"github.com/d2lang/d2/d2graph"
 	"github.com/d2lang/d2/d2layouts/d2dagrelayout"
@@ -292,19 +294,37 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
+	type stagedOutput struct {
+		targetPath string
+		tmpPath    string
+		cleanup    func()
+	}
 	var (
+		staged     []stagedOutput
 		svgOutputs []string
 		written    []string
 		cachedSVG  []byte
 		cachedPNG  []byte
 		primaryImg *image.NRGBA
 	)
+	defer func() {
+		for _, s := range staged {
+			if s.cleanup != nil {
+				s.cleanup()
+			}
+		}
+	}()
+
+	stage := func(targetPath string, data []byte) (string, error) {
+		tmpPath, cleanup, err := fileutil.StageFile(targetPath, data)
+		if err != nil {
+			return "", err
+		}
+		staged = append(staged, stagedOutput{targetPath: targetPath, tmpPath: tmpPath, cleanup: cleanup})
+		return tmpPath, nil
+	}
 
 	for _, t := range targets {
-		if err := os.MkdirAll(filepath.Dir(t.path), 0o755); err != nil {
-			fmt.Fprintf(stderr, "render-d2: erro criando diretório para '%s': %v\n", t.path, err)
-			return 1
-		}
 		switch t.ext {
 		case ".svg":
 			if cachedSVG == nil {
@@ -314,11 +334,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 					return 1
 				}
 			}
-			if err := writeFileMode(t.path, cachedSVG); err != nil {
+			tmpPath, err := stage(t.path, cachedSVG)
+			if err != nil {
 				fmt.Fprintf(stderr, "render-d2: %v\n", err)
 				return 1
 			}
-			svgOutputs = append(svgOutputs, t.path)
+			svgOutputs = append(svgOutputs, tmpPath)
 		case ".png":
 			if cachedPNG == nil {
 				scale := 1.0
@@ -336,7 +357,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 					return 1
 				}
 			}
-			if err := writeFileMode(t.path, cachedPNG); err != nil {
+			if _, err := stage(t.path, cachedPNG); err != nil {
 				fmt.Fprintf(stderr, "render-d2: %v\n", err)
 				return 1
 			}
@@ -345,11 +366,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if previewPath != "" {
-		if err := os.MkdirAll(filepath.Dir(previewPath), 0o755); err != nil {
-			fmt.Fprintf(stderr, "render-d2: erro criando diretório para '%s': %v\n", previewPath, err)
+		previewBytes, err := renderPreview1xBytes(ctx, absInput, diagram, baseRenderOpts, primaryImg, cachedPNG, opts.timeoutMS)
+		if err != nil {
+			fmt.Fprintf(stderr, "render-d2: erro gerando preview '%s': %v\n", previewPath, err)
 			return 1
 		}
-		if err := writePreview1x(ctx, absInput, diagram, baseRenderOpts, primaryImg, cachedPNG, previewPath, opts.timeoutMS); err != nil {
+		if _, err := stage(previewPath, previewBytes); err != nil {
 			fmt.Fprintf(stderr, "render-d2: erro gerando preview '%s': %v\n", previewPath, err)
 			return 1
 		}
@@ -362,6 +384,14 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		if code := runInProcessLeakCheck(svgOutputs, opts, stdout, stderr); code != 0 {
 			return code
 		}
+	}
+
+	for i := range staged {
+		if err := fileutil.CommitFile(staged[i].tmpPath, staged[i].targetPath); err != nil {
+			fmt.Fprintf(stderr, "render-d2: %v\n", err)
+			return 1
+		}
+		staged[i].cleanup = nil
 	}
 
 	for _, out := range written {
@@ -652,16 +682,6 @@ func encodePNGWithExif(img image.Image) ([]byte, error) {
 	return out, nil
 }
 
-func writeFileMode(path string, data []byte) error {
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		return fmt.Errorf("escrevendo '%s': %w", path, err)
-	}
-	if err := os.Chmod(path, 0o644); err != nil {
-		return fmt.Errorf("ajustando permissões de '%s': %w", path, err)
-	}
-	return nil
-}
-
 func formatD2Error(ctx context.Context, err error, inputPath string, timeoutMS int) error {
 	if errors.Is(err, context.DeadlineExceeded) || ctx.Err() == context.DeadlineExceeded {
 		return fmt.Errorf("d2 excedeu o timeout de %dms", timeoutMS)
@@ -815,123 +835,45 @@ func cleanD2ErrorPaths(msg, inputPath string) string {
 	return msg
 }
 
-func writePreview1x(
+func renderPreview1xBytes(
 	ctx context.Context,
 	absInput string,
 	diagram *d2target.Diagram,
 	baseOpts d2svg.RenderOpts,
 	primaryImg *image.NRGBA,
 	primaryPNGBytes []byte,
-	previewPath string,
 	timeoutMS int,
-) error {
+) ([]byte, error) {
 	img := primaryImg
 	if img == nil {
 		var err error
 		img, err = renderPNGFrame(ctx, absInput, diagram, baseOpts, 1.0)
 		if err != nil {
-			return formatD2Error(ctx, err, absInput, timeoutMS)
+			return nil, formatD2Error(ctx, err, absInput, timeoutMS)
 		}
 	}
 
 	if img.Bounds().Dx() <= previewMaxWidth {
 		if primaryImg != nil && len(primaryPNGBytes) > 0 {
-			return writeFileMode(previewPath, primaryPNGBytes)
+			return primaryPNGBytes, nil
 		}
 		var buf bytes.Buffer
 		if err := png.Encode(&buf, img); err != nil {
-			return fmt.Errorf("codificando preview PNG: %w", err)
+			return nil, fmt.Errorf("codificando preview PNG: %w", err)
 		}
-		return writeFileMode(previewPath, buf.Bytes())
+		return buf.Bytes(), nil
 	}
 
 	scaled := downscaleWidth(img, previewMaxWidth)
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, scaled); err != nil {
-		return fmt.Errorf("codificando preview PNG: %w", err)
+		return nil, fmt.Errorf("codificando preview PNG: %w", err)
 	}
-	return writeFileMode(previewPath, buf.Bytes())
+	return buf.Bytes(), nil
 }
 
-// downscaleWidth resamples img to targetWidth using box/area averaging so diagram
-// lines and labels stay legible without external dependencies.
 func downscaleWidth(src image.Image, targetWidth int) *image.NRGBA {
-	sb := src.Bounds()
-	sw, sh := sb.Dx(), sb.Dy()
-	if sw <= targetWidth || sw <= 0 || sh <= 0 {
-		out := image.NewNRGBA(image.Rect(0, 0, sw, sh))
-		for y := range sh {
-			for x := range sw {
-				out.Set(x, y, src.At(sb.Min.X+x, sb.Min.Y+y))
-			}
-		}
-		return out
-	}
-
-	targetHeight := max(1, int(math.Round(float64(sh)*float64(targetWidth)/float64(sw))))
-	dst := image.NewNRGBA(image.Rect(0, 0, targetWidth, targetHeight))
-
-	xScale := float64(sw) / float64(targetWidth)
-	yScale := float64(sh) / float64(targetHeight)
-
-	for dy := range targetHeight {
-		sy0 := float64(dy) * yScale
-		sy1 := float64(dy+1) * yScale
-		iy0 := int(math.Floor(sy0))
-		iy1 := min(sh, int(math.Ceil(sy1)))
-
-		for dx := range targetWidth {
-			sx0 := float64(dx) * xScale
-			sx1 := float64(dx+1) * xScale
-			ix0 := int(math.Floor(sx0))
-			ix1 := min(sw, int(math.Ceil(sx1)))
-
-			var sumR, sumG, sumB, sumA, totalW float64
-			for sy := iy0; sy < iy1; sy++ {
-				wy := min(float64(sy+1), sy1) - max(float64(sy), sy0)
-				if wy <= 0 {
-					continue
-				}
-				for sx := ix0; sx < ix1; sx++ {
-					wx := min(float64(sx+1), sx1) - max(float64(sx), sx0)
-					if wx <= 0 {
-						continue
-					}
-					w := wx * wy
-					r, g, b, a := src.At(sb.Min.X+sx, sb.Min.Y+sy).RGBA()
-					// RGBA() returns alpha-premultiplied 16-bit values.
-					sumR += float64(r) * w
-					sumG += float64(g) * w
-					sumB += float64(b) * w
-					sumA += float64(a) * w
-					totalW += w
-				}
-			}
-
-			if totalW <= 0 || sumA <= 0 {
-				dst.SetNRGBA(dx, dy, color.NRGBA{})
-				continue
-			}
-			avgA := sumA / totalW
-			dst.SetNRGBA(dx, dy, color.NRGBA{
-				R: clampByte((sumR / totalW) * 65535.0 / avgA / 257.0),
-				G: clampByte((sumG / totalW) * 65535.0 / avgA / 257.0),
-				B: clampByte((sumB / totalW) * 65535.0 / avgA / 257.0),
-				A: clampByte(avgA / 257.0),
-			})
-		}
-	}
-	return dst
-}
-
-func clampByte(v float64) uint8 {
-	if v <= 0 {
-		return 0
-	}
-	if v >= 255 {
-		return 255
-	}
-	return uint8(math.Round(v))
+	return fileutil.DownscaleWidth(src, targetWidth)
 }
 
 func containsCleanPath(paths []string, target string) bool {
@@ -983,45 +925,18 @@ func parseArgs(args []string) (options, error) {
 	}
 	var positional []string
 
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			positional = append(positional, args[i+1:]...)
-			break
-		}
-		if !strings.HasPrefix(arg, "-") || arg == "-" {
-			positional = append(positional, arg)
+	sc := cli.NewScanner(args)
+	for sc.Next() {
+		if !sc.IsFlag() {
+			positional = append(positional, sc.Raw())
 			continue
 		}
-
-		name, val, hasEq := strings.Cut(arg, "=")
-		nextVal := func() (string, error) {
-			if hasEq {
-				return val, nil
-			}
-			if i+1 >= len(args) {
-				return "", fmt.Errorf("flag %s requer um valor", name)
-			}
-			i++
-			return args[i], nil
-		}
-		parseBool := func() (bool, error) {
-			if !hasEq {
-				return true, nil
-			}
-			b, err := strconv.ParseBool(val)
-			if err != nil {
-				return false, fmt.Errorf("valor inválido para %s: %q", name, val)
-			}
-			return b, nil
-		}
-
-		switch name {
+		switch sc.Name() {
 		case "-h", "--help":
 			opts.help = true
 			return opts, nil
 		case "-o", "--out":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
@@ -1030,35 +945,33 @@ func parseArgs(args []string) (options, error) {
 			}
 			opts.outPaths = append(opts.outPaths, v)
 		case "--preview-1x":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
 			if strings.TrimSpace(v) == "" {
 				return options{}, errors.New("flag --preview-1x não pode ser vazia")
 			}
-			opts.preview1x = v
-			opts.hasPreview1x = true
+			opts.preview1x, opts.hasPreview1x = v, true
 		case "--preview":
-			b, err := parseBool()
+			b, err := sc.Bool()
 			if err != nil {
 				return options{}, err
 			}
 			opts.preview = b
 		case "--layout":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
 			switch v {
 			case "tala", "elk", "dagre":
-				opts.layout = v
-				opts.hasLayout = true
+				opts.layout, opts.hasLayout = v, true
 			default:
 				return options{}, fmt.Errorf("--layout inválido %q: esperado tala, elk ou dagre", v)
 			}
 		case "--theme":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
@@ -1066,10 +979,9 @@ func parseArgs(args []string) (options, error) {
 			if err != nil {
 				return options{}, fmt.Errorf("--theme inválido %q: esperado inteiro", v)
 			}
-			opts.theme = id
-			opts.hasTheme = true
+			opts.theme, opts.hasTheme = id, true
 		case "--dark-theme":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
@@ -1077,10 +989,9 @@ func parseArgs(args []string) (options, error) {
 			if err != nil {
 				return options{}, fmt.Errorf("--dark-theme inválido %q: esperado inteiro", v)
 			}
-			opts.darkTheme = id
-			opts.hasDarkTheme = true
+			opts.darkTheme, opts.hasDarkTheme = id, true
 		case "--pad":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
@@ -1088,17 +999,15 @@ func parseArgs(args []string) (options, error) {
 			if err != nil || p < 0 {
 				return options{}, fmt.Errorf("--pad inválido %q: esperado inteiro >= 0", v)
 			}
-			opts.pad = p
-			opts.hasPad = true
+			opts.pad, opts.hasPad = p, true
 		case "--sketch":
-			b, err := parseBool()
+			b, err := sc.Bool()
 			if err != nil {
 				return options{}, err
 			}
-			opts.sketch = b
-			opts.hasSketch = true
+			opts.sketch, opts.hasSketch = b, true
 		case "--scale":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
@@ -1106,10 +1015,9 @@ func parseArgs(args []string) (options, error) {
 			if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f <= 0 {
 				return options{}, fmt.Errorf("--scale inválido %q: esperado número positivo", v)
 			}
-			opts.scale = f
-			opts.hasScale = true
+			opts.scale, opts.hasScale = f, true
 		case "--timeout":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
@@ -1119,32 +1027,31 @@ func parseArgs(args []string) (options, error) {
 			}
 			opts.timeoutMS = ms
 		case "--no-lint":
-			b, err := parseBool()
+			b, err := sc.Bool()
 			if err != nil {
 				return options{}, err
 			}
 			opts.noLint = b
 		case "--no-leak-check":
-			b, err := parseBool()
+			b, err := sc.Bool()
 			if err != nil {
 				return options{}, err
 			}
 			opts.noLeakCheck = b
 		case "--deny-list":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
-			opts.denyList = v
-			opts.hasDeny = true
+			opts.denyList, opts.hasDeny = v, true
 		case "--allow-host":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
 			opts.allowHosts = append(opts.allowHosts, v)
 		default:
-			return options{}, fmt.Errorf("flag desconhecida: %s", name)
+			return options{}, fmt.Errorf("flag desconhecida: %s", sc.Name())
 		}
 	}
 

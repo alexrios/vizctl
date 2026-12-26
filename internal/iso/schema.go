@@ -525,18 +525,3 @@ var DarkPalette = ThemePalette{
 		"external": {Top: "#242B35", Left: "#1A2028", Right: "#14181F", Stroke: "#9BA3AE"},
 	},
 }
-
-func toneColor(p ThemePalette, tone string) string {
-	switch tone {
-	case "secondary":
-		return p.Secondary
-	case "ok":
-		return p.Ok
-	case "warn":
-		return p.Warn
-	case "danger":
-		return p.Danger
-	default:
-		return p.Primary
-	}
-}

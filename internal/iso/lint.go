@@ -7,6 +7,8 @@ import (
 	"math"
 	"os"
 	"strings"
+
+	"github.com/alexrios/vizctl/internal/cli"
 )
 
 const lintUsageText = `Usage: vizctl lint-iso <spec.iso.json> [--strict] [--format text|json]
@@ -287,32 +289,32 @@ func RunLint(args []string, stdout, stderr io.Writer) int {
 	strict := false
 	format := "text"
 
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		switch {
-		case arg == "-h" || arg == "--help":
-			_, _ = io.WriteString(stdout, lintUsageText)
-			return 0
-		case arg == "--strict":
-			strict = true
-		case arg == "--format":
-			if i+1 >= len(args) {
-				_, _ = fmt.Fprintln(stderr, "vizctl lint-iso: --format requires text or json")
-				return 2
-			}
-			i++
-			format = args[i]
-		case strings.HasPrefix(arg, "--format="):
-			format = strings.TrimPrefix(arg, "--format=")
-		case strings.HasPrefix(arg, "-"):
-			_, _ = fmt.Fprintf(stderr, "vizctl lint-iso: unknown flag %q\n", arg)
-			return 2
-		default:
+	sc := cli.NewScanner(args)
+	for sc.Next() {
+		if !sc.IsFlag() {
 			if inputPath != "" {
 				_, _ = fmt.Fprintln(stderr, "vizctl lint-iso: expected a single input file")
 				return 2
 			}
-			inputPath = arg
+			inputPath = sc.Raw()
+			continue
+		}
+		switch sc.Name() {
+		case "-h", "--help":
+			_, _ = io.WriteString(stdout, lintUsageText)
+			return 0
+		case "--strict":
+			strict = true
+		case "--format":
+			v, err := sc.Value()
+			if err != nil {
+				_, _ = fmt.Fprintln(stderr, "vizctl lint-iso: --format requires text or json")
+				return 2
+			}
+			format = v
+		default:
+			_, _ = fmt.Fprintf(stderr, "vizctl lint-iso: unknown flag %q\n", sc.Raw())
+			return 2
 		}
 	}
 

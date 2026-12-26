@@ -5,6 +5,7 @@ import (
 	"html"
 	"math"
 	"strings"
+	"sync"
 
 	"github.com/d2lang/d2/lib/textmeasure"
 )
@@ -61,14 +62,27 @@ func BuildSceneCanvas(spec *Spec) *VectorCanvas {
 	return BuildStepCanvas(ResolvedStep{Scene: spec.Scene})
 }
 
+var (
+	sharedRulerOnce sync.Once
+	sharedRuler     *textmeasure.Ruler
+	sharedRulerMu   sync.Mutex
+)
+
+func getSharedRuler() *textmeasure.Ruler {
+	sharedRulerOnce.Do(func() {
+		sharedRuler, _ = textmeasure.NewRuler()
+	})
+	return sharedRuler
+}
+
 // BuildStepCanvas projects a single ResolvedStep into a dual-output VectorCanvas.
 func BuildStepCanvas(step ResolvedStep) *VectorCanvas {
-	scene := step.Scene
+	scene := cloneScene(step.Scene)
 	if sceneNeedsAutoLayout(&scene) {
 		ApplyAutoLayout(&scene)
 	}
 	p := LightPalette
-	ruler, _ := textmeasure.NewRuler()
+	ruler := getSharedRuler()
 
 	entityByID := make(map[string]Entity, len(scene.Entities))
 	for _, e := range scene.Entities {
@@ -120,40 +134,57 @@ func BuildStepCanvas(step ResolvedStep) *VectorCanvas {
 		}
 	}
 
-	// 0. Subtle isometric ground plane grid anchored to entity extents.
+	// 0. Subtle isometric ground plane grid anchored to entity extents (bounded to prevent
+	// non-termination or OOM on huge/non-finite coordinates).
 	if len(scene.Entities) > 0 {
 		minGX, minGY := math.Inf(1), math.Inf(1)
 		maxGX, maxGY := math.Inf(-1), math.Inf(-1)
 		for _, e := range scene.Entities {
 			ex, ey := entX(e), entY(e)
+			if math.IsNaN(ex) || math.IsInf(ex, 0) || math.IsNaN(ey) || math.IsInf(ey, 0) {
+				continue
+			}
 			minGX = min(minGX, ex)
 			minGY = min(minGY, ey)
 			maxGX = max(maxGX, ex)
 			maxGY = max(maxGY, ey)
 		}
-		gx0, gx1 := math.Floor(minGX)-1.5, math.Ceil(maxGX)+1.5
-		gy0, gy1 := math.Floor(minGY)-1.5, math.Ceil(maxGY)+1.5
-		for x := gx0; x <= gx1; x += 1.0 {
-			vc.Items = append(vc.Items, VectorItem{
-				Kind:     "polyline",
-				Class:    "iso-grid",
-				Points:   []pt{project(x, gy0, 0), project(x, gy1, 0)},
-				Fill:     "none",
-				Stroke:   p.GridStroke,
-				StrokeW:  0.85,
-				StrokeOp: 0.48,
-			})
-		}
-		for y := gy0; y <= gy1; y += 1.0 {
-			vc.Items = append(vc.Items, VectorItem{
-				Kind:     "polyline",
-				Class:    "iso-grid",
-				Points:   []pt{project(gx0, y, 0), project(gx1, y, 0)},
-				Fill:     "none",
-				Stroke:   p.GridStroke,
-				StrokeW:  0.85,
-				StrokeOp: 0.48,
-			})
+		if !math.IsInf(minGX, 1) && !math.IsInf(minGY, 1) {
+			const maxGridLines = 128
+			gx0, gx1 := math.Floor(minGX)-1.5, math.Ceil(maxGX)+1.5
+			gy0, gy1 := math.Floor(minGY)-1.5, math.Ceil(maxGY)+1.5
+			stepX := max(1.0, math.Ceil((gx1-gx0)/maxGridLines))
+			stepY := max(1.0, math.Ceil((gy1-gy0)/maxGridLines))
+			for i := 0; i <= maxGridLines; i++ {
+				x := gx0 + float64(i)*stepX
+				if x > gx1+1e-9 {
+					break
+				}
+				vc.Items = append(vc.Items, VectorItem{
+					Kind:     "polyline",
+					Class:    "iso-grid",
+					Points:   []pt{project(x, gy0, 0), project(x, gy1, 0)},
+					Fill:     "none",
+					Stroke:   p.GridStroke,
+					StrokeW:  0.85,
+					StrokeOp: 0.48,
+				})
+			}
+			for i := 0; i <= maxGridLines; i++ {
+				y := gy0 + float64(i)*stepY
+				if y > gy1+1e-9 {
+					break
+				}
+				vc.Items = append(vc.Items, VectorItem{
+					Kind:     "polyline",
+					Class:    "iso-grid",
+					Points:   []pt{project(gx0, y, 0), project(gx1, y, 0)},
+					Fill:     "none",
+					Stroke:   p.GridStroke,
+					StrokeW:  0.85,
+					StrokeOp: 0.48,
+				})
+			}
 		}
 	}
 
@@ -357,7 +388,7 @@ func BuildStepCanvas(step ResolvedStep) *VectorCanvas {
 
 		// Entity label pill with real 12x12 mini vector icon + optional sublabel + subtle elevation shadow.
 		labelText := e.Label
-		if e.Replicas > 1 && !strings.Contains(strings.ToLower(labelText), "x") {
+		if e.Replicas > 1 && !hasReplicaSuffix(labelText) {
 			labelText = fmt.Sprintf("%s (x%d)", e.Label, e.Replicas)
 		}
 		if glyph := deltaGlyph(e.Delta); glyph != "" {
@@ -1441,6 +1472,23 @@ func deltaGlyph(delta string) string {
 	}
 }
 
+// hasReplicaSuffix reports whether label already displays a multiplier like "(x3)" or "3x".
+func hasReplicaSuffix(label string) bool {
+	rs := []rune(strings.ToLower(label))
+	for i, r := range rs {
+		if r != 'x' && r != '\u00d7' {
+			continue
+		}
+		if i+1 < len(rs) && rs[i+1] >= '0' && rs[i+1] <= '9' && (i == 0 || rs[i-1] == '(' || rs[i-1] == ' ' || rs[i-1] == '[') {
+			return true
+		}
+		if i > 0 && rs[i-1] >= '0' && rs[i-1] <= '9' && (i+1 == len(rs) || rs[i+1] == ')' || rs[i+1] == ' ' || rs[i+1] == ']') {
+			return true
+		}
+	}
+	return false
+}
+
 func deltaColor(p ThemePalette, delta string) string {
 	switch delta {
 	case "added":
@@ -1497,34 +1545,26 @@ func measureMonoWidth(ruler *textmeasure.Ruler, text string, size int) float64 {
 	return measureTextWidth(ruler, text, size, true) * 1.06
 }
 
-// buildRoundedPathD generates an SVG path string with quadratic Bezier rounded corners.
-func buildRoundedPathD(pts []pt, radius float64, closed bool) string {
+// walkRoundedPath emits quadratic-Bezier rounded-corner path segments shared by
+// both the SVG path serializer and the pure-Go d2scene rasterizer.
+func walkRoundedPath(pts []pt, radius float64, closed bool, moveTo, lineTo func(pt), quadTo func(ctrl, end pt)) {
 	n := len(pts)
 	if n < 2 {
-		return ""
+		return
 	}
 	if radius <= 0 || n < 3 {
-		var b strings.Builder
-		for i, q := range pts {
-			if i == 0 {
-				fmt.Fprintf(&b, "M%.1f,%.1f", q.X, q.Y)
-			} else {
-				fmt.Fprintf(&b, " L%.1f,%.1f", q.X, q.Y)
-			}
+		moveTo(pts[0])
+		for _, q := range pts[1:] {
+			lineTo(q)
 		}
-		if closed {
-			b.WriteString(" Z")
-		}
-		return b.String()
+		return
 	}
-
-	var b strings.Builder
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if !closed && (i == 0 || i == n-1) {
 			if i == 0 {
-				fmt.Fprintf(&b, "M%.1f,%.1f", pts[i].X, pts[i].Y)
+				moveTo(pts[i])
 			} else {
-				fmt.Fprintf(&b, " L%.1f,%.1f", pts[i].X, pts[i].Y)
+				lineTo(pts[i])
 			}
 			continue
 		}
@@ -1535,9 +1575,9 @@ func buildRoundedPathD(pts []pt, radius float64, closed bool) string {
 		d2 := math.Hypot(next.X-curr.X, next.Y-curr.Y)
 		if d1 < 1e-4 || d2 < 1e-4 {
 			if i == 0 {
-				fmt.Fprintf(&b, "M%.1f,%.1f", curr.X, curr.Y)
+				moveTo(curr)
 			} else {
-				fmt.Fprintf(&b, " L%.1f,%.1f", curr.X, curr.Y)
+				lineTo(curr)
 			}
 			continue
 		}
@@ -1545,11 +1585,25 @@ func buildRoundedPathD(pts []pt, radius float64, closed bool) string {
 		pStart := pt{X: curr.X - (curr.X-prev.X)/d1*r, Y: curr.Y - (curr.Y-prev.Y)/d1*r}
 		pEnd := pt{X: curr.X + (next.X-curr.X)/d2*r, Y: curr.Y + (next.Y-curr.Y)/d2*r}
 		if i == 0 {
-			fmt.Fprintf(&b, "M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f", pStart.X, pStart.Y, curr.X, curr.Y, pEnd.X, pEnd.Y)
+			moveTo(pStart)
 		} else {
-			fmt.Fprintf(&b, " L%.1f,%.1f Q%.1f,%.1f %.1f,%.1f", pStart.X, pStart.Y, curr.X, curr.Y, pEnd.X, pEnd.Y)
+			lineTo(pStart)
 		}
+		quadTo(curr, pEnd)
 	}
+}
+
+// buildRoundedPathD generates an SVG path string with quadratic Bezier rounded corners.
+func buildRoundedPathD(pts []pt, radius float64, closed bool) string {
+	if len(pts) < 2 {
+		return ""
+	}
+	var b strings.Builder
+	walkRoundedPath(pts, radius, closed,
+		func(p pt) { fmt.Fprintf(&b, "M%.1f,%.1f", p.X, p.Y) },
+		func(p pt) { fmt.Fprintf(&b, " L%.1f,%.1f", p.X, p.Y) },
+		func(c, e pt) { fmt.Fprintf(&b, " Q%.1f,%.1f %.1f,%.1f", c.X, c.Y, e.X, e.Y) },
+	)
 	if closed {
 		b.WriteString(" Z")
 	}
@@ -1560,6 +1614,58 @@ func buildRoundedPathD(pts []pt, radius float64, closed bool) string {
 // with rich gradients, double shadows, rounded corners, and dark-mode class hooks.
 func (vc *VectorCanvas) ToSVG() string {
 	return vc.ToSVGScoped("viz-svg", "")
+}
+
+var isoDefsXML = buildISODefsXML()
+
+func buildISODefsXML() string {
+	type faceGrad struct{ name, x2, c0, c1 string }
+	var b strings.Builder
+	b.WriteString(`  <defs>
+    <filter id="iso-shadow-md" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4.8"/>
+    </filter>
+    <filter id="iso-shadow-sm" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="1.8"/>
+    </filter>
+    <filter id="iso-pill-shadow" x="-15%" y="-25%" width="130%" height="170%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.8" flood-color="#5C4934" flood-opacity="0.16"/>
+    </filter>
+`)
+	for _, g := range []faceGrad{
+		{"iso-zone-grad", "100%", "#FFFDF9", "#F2ECE2"},
+		{"iso-screen-grad", "0%", "#FFFDF8", "#F3ECE0"},
+		{"iso-client-hero", "100%", "#FCE5B8", "#F0BA6B"},
+		{"iso-service-top", "100%", "#EEF8FF", "#CFEAF9"},
+		{"iso-service-left", "0%", "#BBE0F5", "#9CCCEB"},
+		{"iso-service-right", "0%", "#8EC4E6", "#70B0DB"},
+		{"iso-lb-top", "100%", "#EDF4FF", "#CCE0FA"},
+		{"iso-lb-left", "0%", "#B9D3F5", "#9BBCEB"},
+		{"iso-lb-right", "0%", "#97BAE8", "#7DA4DC"},
+		{"iso-cache-top", "100%", "#E7FBF3", "#C0EEDC"},
+		{"iso-cache-left", "0%", "#A8E5CE", "#84D4B6"},
+		{"iso-cache-right", "0%", "#7FD0B1", "#5EBE9B"},
+		{"iso-queue-top", "100%", "#FFF3E5", "#FADBBC"},
+		{"iso-queue-left", "0%", "#F7CFA7", "#F0B984"},
+		{"iso-queue-right", "0%", "#F0B680", "#E49F62"},
+		{"iso-external-top", "100%", "#F7F4EE", "#E5DED3"},
+		{"iso-external-left", "0%", "#E3DCD1", "#D2C9BC"},
+		{"iso-external-right", "0%", "#D1C9BC", "#BEB5A7"},
+	} {
+		fmt.Fprintf(&b, "    <linearGradient id=%q x1=\"0%%\" y1=\"0%%\" x2=%q y2=\"100%%\">\n      <stop offset=\"0%%\" stop-color=%q/>\n      <stop offset=\"100%%\" stop-color=%q/>\n    </linearGradient>\n", g.name, g.x2, g.c0, g.c1)
+	}
+	b.WriteString(`    <linearGradient id="iso-db-side" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#B59FE2"/>
+      <stop offset="28%" stop-color="#ECE5FA"/>
+      <stop offset="68%" stop-color="#D3C4F0"/>
+      <stop offset="100%" stop-color="#A88FD9"/>
+    </linearGradient>
+    <linearGradient id="iso-db-top" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8F5FE"/>
+      <stop offset="100%" stop-color="#D8CBF3"/>
+    </linearGradient>
+  </defs>`)
+	return b.String()
 }
 
 // ToSVGScoped serializes the VectorCanvas with a custom SVG element ID and optional
@@ -1574,99 +1680,7 @@ func (vc *VectorCanvas) ToSVGScoped(svgID, idPrefix string) string {
 	fmt.Fprintf(&b, `<svg id="%s" class="viz-svg" xmlns="http://www.w3.org/2000/svg" viewBox="%.1f %.1f %.1f %.1f" role="img" aria-label="2.5D Architecture Diagram">`,
 		html.EscapeString(svgID), vc.ViewBox.MinX, vc.ViewBox.MinY, w, h)
 	b.WriteByte('\n')
-	b.WriteString(vc.colors.applyTemplate(`  <defs>
-    <filter id="iso-shadow-md" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="4.8"/>
-    </filter>
-    <filter id="iso-shadow-sm" x="-25%" y="-25%" width="150%" height="150%">
-      <feGaussianBlur stdDeviation="1.8"/>
-    </filter>
-    <filter id="iso-pill-shadow" x="-15%" y="-25%" width="130%" height="170%">
-      <feDropShadow dx="0" dy="1.5" stdDeviation="1.8" flood-color="#5C4934" flood-opacity="0.16"/>
-    </filter>
-    <linearGradient id="iso-zone-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFDF9"/>
-      <stop offset="100%" stop-color="#F2ECE2"/>
-    </linearGradient>
-    <linearGradient id="iso-screen-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFDF8"/>
-      <stop offset="100%" stop-color="#F3ECE0"/>
-    </linearGradient>
-    <linearGradient id="iso-client-hero" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FCE5B8"/>
-      <stop offset="100%" stop-color="#F0BA6B"/>
-    </linearGradient>
-    <linearGradient id="iso-service-top" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#EEF8FF"/>
-      <stop offset="100%" stop-color="#CFEAF9"/>
-    </linearGradient>
-    <linearGradient id="iso-service-left" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#BBE0F5"/>
-      <stop offset="100%" stop-color="#9CCCEB"/>
-    </linearGradient>
-    <linearGradient id="iso-service-right" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#8EC4E6"/>
-      <stop offset="100%" stop-color="#70B0DB"/>
-    </linearGradient>
-    <linearGradient id="iso-lb-top" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#EDF4FF"/>
-      <stop offset="100%" stop-color="#CCE0FA"/>
-    </linearGradient>
-    <linearGradient id="iso-lb-left" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#B9D3F5"/>
-      <stop offset="100%" stop-color="#9BBCEB"/>
-    </linearGradient>
-    <linearGradient id="iso-lb-right" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#97BAE8"/>
-      <stop offset="100%" stop-color="#7DA4DC"/>
-    </linearGradient>
-    <linearGradient id="iso-cache-top" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#E7FBF3"/>
-      <stop offset="100%" stop-color="#C0EEDC"/>
-    </linearGradient>
-    <linearGradient id="iso-cache-left" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#A8E5CE"/>
-      <stop offset="100%" stop-color="#84D4B6"/>
-    </linearGradient>
-    <linearGradient id="iso-cache-right" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#7FD0B1"/>
-      <stop offset="100%" stop-color="#5EBE9B"/>
-    </linearGradient>
-    <linearGradient id="iso-queue-top" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFF3E5"/>
-      <stop offset="100%" stop-color="#FADBBC"/>
-    </linearGradient>
-    <linearGradient id="iso-queue-left" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#F7CFA7"/>
-      <stop offset="100%" stop-color="#F0B984"/>
-    </linearGradient>
-    <linearGradient id="iso-queue-right" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#F0B680"/>
-      <stop offset="100%" stop-color="#E49F62"/>
-    </linearGradient>
-    <linearGradient id="iso-external-top" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F7F4EE"/>
-      <stop offset="100%" stop-color="#E5DED3"/>
-    </linearGradient>
-    <linearGradient id="iso-external-left" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#E3DCD1"/>
-      <stop offset="100%" stop-color="#D2C9BC"/>
-    </linearGradient>
-    <linearGradient id="iso-external-right" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#D1C9BC"/>
-      <stop offset="100%" stop-color="#BEB5A7"/>
-    </linearGradient>
-    <linearGradient id="iso-db-side" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#B59FE2"/>
-      <stop offset="28%" stop-color="#ECE5FA"/>
-      <stop offset="68%" stop-color="#D3C4F0"/>
-      <stop offset="100%" stop-color="#A88FD9"/>
-    </linearGradient>
-    <linearGradient id="iso-db-top" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F8F5FE"/>
-      <stop offset="100%" stop-color="#D8CBF3"/>
-    </linearGradient>
-  </defs>`))
+	b.WriteString(vc.colors.applyTemplate(isoDefsXML))
 	b.WriteByte('\n')
 	fmt.Fprintf(&b, `  <rect class="iso-canvas-bg" x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/>`,
 		vc.ViewBox.MinX, vc.ViewBox.MinY, w, h, html.EscapeString(vc.Bg))

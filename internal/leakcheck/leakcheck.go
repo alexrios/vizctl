@@ -5,7 +5,6 @@ package leakcheck
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -19,6 +18,8 @@ import (
 	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/alexrios/vizctl/internal/cli"
 )
 
 var defaultAllowHosts = map[string]bool{
@@ -72,34 +73,41 @@ var jsonExtensions = map[string]bool{
 }
 
 type boundedPattern struct {
-	re      *regexp.Regexp
-	okBound func(text string, start, end int) bool
+	prefilter string
+	re        *regexp.Regexp
+	okBound   func(text string, start, end int) bool
 }
 
 var pathPatterns = []boundedPattern{
 	{
-		re:      regexp.MustCompile(`/Users/[A-Za-z0-9_.-]+`),
-		okBound: notPrecededByUnixPathChar,
+		prefilter: "/Users/",
+		re:        regexp.MustCompile(`/Users/[A-Za-z0-9_.-]+`),
+		okBound:   notPrecededByUnixPathChar,
 	},
 	{
-		re:      regexp.MustCompile(`/home/[A-Za-z0-9_.-]+`),
-		okBound: notPrecededByUnixPathChar,
+		prefilter: "/home/",
+		re:        regexp.MustCompile(`/home/[A-Za-z0-9_.-]+`),
+		okBound:   notPrecededByUnixPathChar,
 	},
 	{
-		re:      regexp.MustCompile(`[A-Za-z]:(?:\\\\?|/)[Uu]sers(?:\\\\?|/)[A-Za-z0-9_.-]+`),
-		okBound: notPrecededByAlphaNum,
+		prefilter: "sers",
+		re:        regexp.MustCompile(`[A-Za-z]:(?:\\\\?|/)[Uu]sers(?:\\\\?|/)[A-Za-z0-9_.-]+`),
+		okBound:   notPrecededByAlphaNum,
 	},
 	{
-		re:      regexp.MustCompile(`/workspace/`),
-		okBound: notPrecededByUnixPathChar,
+		prefilter: "/workspace/",
+		re:        regexp.MustCompile(`/workspace/`),
+		okBound:   notPrecededByUnixPathChar,
 	},
 	{
-		re:      regexp.MustCompile(`/root/`),
-		okBound: notPrecededByUnixPathChar,
+		prefilter: "/root/",
+		re:        regexp.MustCompile(`/root/`),
+		okBound:   notPrecededByUnixPathChar,
 	},
 	{
-		re:      regexp.MustCompile(`~/[A-Za-z0-9_.-]+/`),
-		okBound: notPrecededByTildePathChar,
+		prefilter: "~/",
+		re:        regexp.MustCompile(`~/[A-Za-z0-9_.-]+/`),
+		okBound:   notPrecededByTildePathChar,
 	},
 }
 
@@ -110,20 +118,24 @@ var emailPattern = boundedPattern{
 
 var assetDomainRe = regexp.MustCompile(
 	`(?i)^(?:` +
-		`\d+(?:\.\d+)?x\.[A-Za-z]{2,}` +
-		`|\d+(?:\.\d+)?x\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp|tiff?|woff2?|ttf|otf|eot)[A-Za-z0-9_-]*` +
+		`\d+(?:\.\d+)?x\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp|tiff?|woff2?|ttf|otf|eot)[A-Za-z0-9_-]*` +
 		`|[A-Za-z0-9._-]+\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp|tiff?|woff2?|ttf|otf|eot)` +
 		`)$`,
 )
 
-var secretPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`AKIA[0-9A-Z]{16}`),
-	regexp.MustCompile(`ASIA[0-9A-Z]{16}`),
-	regexp.MustCompile(`glpat-[A-Za-z0-9_.-]{20,}`),
-	regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{30,}`),
-	regexp.MustCompile(`github_pat_[A-Za-z0-9_]{20,}`),
-	regexp.MustCompile(`xox[baprs]-[A-Za-z0-9-]{10,}`),
-	regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`),
+type secretRule struct {
+	prefix string
+	re     *regexp.Regexp
+}
+
+var secretPatterns = []secretRule{
+	{prefix: "AKIA", re: regexp.MustCompile(`AKIA[0-9A-Z]{16}`)},
+	{prefix: "ASIA", re: regexp.MustCompile(`ASIA[0-9A-Z]{16}`)},
+	{prefix: "glpat-", re: regexp.MustCompile(`glpat-[A-Za-z0-9_.-]{20,}`)},
+	{prefix: "gh", re: regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{30,}`)},
+	{prefix: "github_pat_", re: regexp.MustCompile(`github_pat_[A-Za-z0-9_]{20,}`)},
+	{prefix: "xox", re: regexp.MustCompile(`xox[baprs]-[A-Za-z0-9-]{10,}`)},
+	{prefix: "-----BEGIN ", re: regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`)},
 }
 
 var (
@@ -254,45 +266,30 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 func parseArgs(args []string) (cliOptions, error) {
 	var opts cliOptions
-	flagsDone := false
-
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if flagsDone {
-			opts.paths = append(opts.paths, arg)
+	sc := cli.NewScanner(args)
+	for sc.Next() {
+		if !sc.IsFlag() {
+			opts.paths = append(opts.paths, sc.Raw())
 			continue
 		}
-
-		switch {
-		case arg == "--":
-			flagsDone = true
-		case arg == "-h" || arg == "--help":
+		switch sc.Name() {
+		case "-h", "--help":
 			opts.showHelp = true
 			return opts, nil
-		case arg == "--deny-list":
-			if i+1 >= len(args) {
-				return opts, errors.New("flag needs an argument: --deny-list")
+		case "--deny-list":
+			v, err := sc.Value()
+			if err != nil {
+				return opts, err
 			}
-			i++
-			opts.denyList = args[i]
-			opts.hasDeny = true
-		case strings.HasPrefix(arg, "--deny-list="):
-			val, _ := strings.CutPrefix(arg, "--deny-list=")
-			opts.denyList = val
-			opts.hasDeny = true
-		case arg == "--allow-host":
-			if i+1 >= len(args) {
-				return opts, errors.New("flag needs an argument: --allow-host")
+			opts.denyList, opts.hasDeny = v, true
+		case "--allow-host":
+			v, err := sc.Value()
+			if err != nil {
+				return opts, err
 			}
-			i++
-			opts.allowHosts = append(opts.allowHosts, args[i])
-		case strings.HasPrefix(arg, "--allow-host="):
-			val, _ := strings.CutPrefix(arg, "--allow-host=")
-			opts.allowHosts = append(opts.allowHosts, val)
-		case strings.HasPrefix(arg, "-") && arg != "-":
-			return opts, fmt.Errorf("unrecognized argument: %s", arg)
+			opts.allowHosts = append(opts.allowHosts, v)
 		default:
-			opts.paths = append(opts.paths, arg)
+			return opts, fmt.Errorf("unrecognized argument: %s", sc.Raw())
 		}
 	}
 	return opts, nil
@@ -578,6 +575,9 @@ func readTextIfNonBinary(path string) (string, bool, error) {
 		return "", false, nil
 	}
 	raw = bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})
+	if utf8.Valid(raw) {
+		return string(raw), true, nil
+	}
 	return strings.ToValidUTF8(string(raw), "\uFFFD"), true, nil
 }
 
@@ -857,74 +857,87 @@ func scanTextUnit(
 		}
 	}
 
-	// 2. Local machine / home paths.
-	for _, pat := range pathPatterns {
-		for _, sp := range findAllWithBoundaries(text, pat.re, pat.okBound) {
+	// 2. Local machine / home paths (prefiltered by literal substring).
+	if strings.IndexByte(text, '/') >= 0 || strings.IndexByte(text, '\\') >= 0 {
+		for _, pat := range pathPatterns {
+			if pat.prefilter != "" && !strings.Contains(text, pat.prefilter) {
+				continue
+			}
+			for _, sp := range findAllWithBoundaries(text, pat.re, pat.okBound) {
+				hits = append(hits, Hit{
+					Category: "path",
+					File:     fileLabel,
+					Source:   source,
+					Detail:   text[sp[0]:sp[1]],
+					Snippet:  makeSnippet(text, sp[0], sp[1]),
+				})
+			}
+		}
+	}
+
+	// 3. URLs & authority spans (used to avoid double-tagging URL userinfo as [email]).
+	var authoritySpans [][2]int
+	if strings.Contains(text, "://") {
+		urlCandidates := extractURLs(text)
+		authoritySpans = make([][2]int, 0, len(urlCandidates))
+		for _, cand := range urlCandidates {
+			if sep := strings.Index(cand.url, "://"); sep != -1 {
+				authStart := cand.start + sep + 3
+				relEnd := len(cand.url)
+				for _, delim := range []byte{'/', '?', '#'} {
+					if idx := strings.IndexByte(cand.url[sep+3:], delim); idx != -1 && sep+3+idx < relEnd {
+						relEnd = sep + 3 + idx
+					}
+				}
+				authoritySpans = append(authoritySpans, [2]int{authStart, cand.start + relEnd})
+			}
+			if leakKey := checkURLLeak(cand.url, allowHosts); leakKey != "" {
+				hits = append(hits, Hit{
+					Category: "url",
+					File:     fileLabel,
+					Source:   source,
+					Detail:   cand.url,
+					Snippet:  makeSnippet(text, cand.start, cand.end),
+				})
+			}
+		}
+	}
+
+	// 4. Email addresses (filtering retina/asset suffixes like icon@2x.png).
+	if strings.IndexByte(text, '@') >= 0 {
+		for _, sp := range findAllWithBoundaries(text, emailPattern.re, emailPattern.okBound) {
+			candidate := text[sp[0]:sp[1]]
+			atRel := strings.IndexByte(candidate, '@')
+			if atRel == -1 {
+				continue
+			}
+			atOffset := sp[0] + atRel
+			inAuthority := slices.ContainsFunc(authoritySpans, func(a [2]int) bool {
+				return a[0] <= atOffset && atOffset < a[1]
+			})
+			if inAuthority {
+				continue
+			}
+			_, domain, _ := strings.Cut(candidate, "@")
+			if assetDomainRe.MatchString(domain) {
+				continue
+			}
 			hits = append(hits, Hit{
-				Category: "path",
+				Category: "email",
 				File:     fileLabel,
 				Source:   source,
-				Detail:   text[sp[0]:sp[1]],
+				Detail:   strings.ToLower(candidate),
 				Snippet:  makeSnippet(text, sp[0], sp[1]),
 			})
 		}
 	}
 
-	// 3. URLs & authority spans (used to avoid double-tagging URL userinfo as [email]).
-	urlCandidates := extractURLs(text)
-	authoritySpans := make([][2]int, 0, len(urlCandidates))
-	for _, cand := range urlCandidates {
-		if sep := strings.Index(cand.url, "://"); sep != -1 {
-			authStart := cand.start + sep + 3
-			relEnd := len(cand.url)
-			for _, delim := range []byte{'/', '?', '#'} {
-				if idx := strings.IndexByte(cand.url[sep+3:], delim); idx != -1 && sep+3+idx < relEnd {
-					relEnd = sep + 3 + idx
-				}
-			}
-			authoritySpans = append(authoritySpans, [2]int{authStart, cand.start + relEnd})
-		}
-		if leakKey := checkURLLeak(cand.url, allowHosts); leakKey != "" {
-			hits = append(hits, Hit{
-				Category: "url",
-				File:     fileLabel,
-				Source:   source,
-				Detail:   cand.url,
-				Snippet:  makeSnippet(text, cand.start, cand.end),
-			})
-		}
-	}
-
-	// 4. Email addresses (filtering retina/asset suffixes like icon@2x.png).
-	for _, sp := range findAllWithBoundaries(text, emailPattern.re, emailPattern.okBound) {
-		candidate := text[sp[0]:sp[1]]
-		atRel := strings.IndexByte(candidate, '@')
-		if atRel == -1 {
-			continue
-		}
-		atOffset := sp[0] + atRel
-		inAuthority := slices.ContainsFunc(authoritySpans, func(a [2]int) bool {
-			return a[0] <= atOffset && atOffset < a[1]
-		})
-		if inAuthority {
-			continue
-		}
-		_, domain, _ := strings.Cut(candidate, "@")
-		if assetDomainRe.MatchString(domain) {
-			continue
-		}
-		hits = append(hits, Hit{
-			Category: "email",
-			File:     fileLabel,
-			Source:   source,
-			Detail:   strings.ToLower(candidate),
-			Snippet:  makeSnippet(text, sp[0], sp[1]),
-		})
-	}
-
-	// 5. High-confidence secrets / tokens / private keys.
+	// 5. High-confidence secrets / tokens / private keys (prefiltered by literal prefix).
 	for _, pat := range secretPatterns {
-		for _, loc := range pat.FindAllStringIndex(text, -1) {
+		if !strings.Contains(text, pat.prefix) {
+			continue
+		}
+		for _, loc := range pat.re.FindAllStringIndex(text, -1) {
 			hits = append(hits, Hit{
 				Category: "secret",
 				File:     fileLabel,
@@ -976,10 +989,13 @@ func scanFile(path string, denyRules []denyRule, allowHosts map[string]bool) ([]
 		}
 	}
 
-	// Pass 1: Line-by-line scan.
-	for idx, line := range splitLines(content) {
+	// Pass 1: Line-by-line scan without allocating a full []string slice.
+	lineIdx := 0
+	for line := range strings.SplitSeq(content, "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		lineIdx++
 		record(
-			scanTextUnit(line, path, strconv.Itoa(idx+1), denyRules, allowHosts),
+			scanTextUnit(line, path, strconv.Itoa(lineIdx), denyRules, allowHosts),
 			false,
 		)
 	}
@@ -988,7 +1004,8 @@ func scanFile(path string, denyRules []denyRule, allowHosts map[string]bool) ([]
 	ext := strings.ToLower(filepath.Ext(path))
 	switch {
 	case xmlExtensions[ext]:
-		for _, stream := range extractXMLReconstructions(content, allowHosts) {
+		isHTML := ext == ".html" || ext == ".htm"
+		for _, stream := range extractXMLReconstructions(content, allowHosts, isHTML) {
 			record(
 				scanTextUnit(stream, path, "svg-text", denyRules, allowHosts),
 				true,

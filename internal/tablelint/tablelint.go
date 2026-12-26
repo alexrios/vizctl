@@ -13,6 +13,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/alexrios/vizctl/internal/cli"
 )
 
 const usageText = `Usage: vizctl lint-table <file.md|file.html> [--max-cols 7] [--locale pt|en] [--format text|json]
@@ -186,85 +188,56 @@ func Run(args []string, stdout, stderr io.Writer) int {
 }
 
 func parseArgs(args []string) (options, error) {
-	opts := options{
-		maxCols: 7,
-		locale:  "pt",
-		format:  "text",
-	}
-
-	endOfFlags := false
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if !endOfFlags && arg == "--" {
-			endOfFlags = true
+	opts := options{maxCols: 7, locale: "pt", format: "text"}
+	sc := cli.NewScanner(args)
+	for sc.Next() {
+		if !sc.IsFlag() {
+			if opts.filePath != "" {
+				return options{}, fmt.Errorf("unexpected extra argument %q", sc.Raw())
+			}
+			opts.filePath = sc.Raw()
 			continue
 		}
-		if !endOfFlags && (arg == "-h" || arg == "--help") {
+		switch sc.Name() {
+		case "-h", "--help":
 			return options{}, errHelp
-		}
-		if !endOfFlags && (arg == "--max-cols" || strings.HasPrefix(arg, "--max-cols=")) {
-			val, nextIdx, err := flagValue(args, i, "--max-cols")
+		case "--max-cols":
+			val, err := sc.NonEmptyValue()
 			if err != nil {
 				return options{}, err
 			}
-			i = nextIdx
 			n, err := strconv.Atoi(val)
 			if err != nil || n <= 0 {
 				return options{}, fmt.Errorf("invalid --max-cols value %q: must be a positive integer", val)
 			}
 			opts.maxCols = n
-			continue
-		}
-		if !endOfFlags && (arg == "--locale" || strings.HasPrefix(arg, "--locale=")) {
-			val, nextIdx, err := flagValue(args, i, "--locale")
+		case "--locale":
+			val, err := sc.NonEmptyValue()
 			if err != nil {
 				return options{}, err
 			}
-			i = nextIdx
 			if val != "pt" && val != "en" {
 				return options{}, fmt.Errorf("invalid --locale value %q: expected pt or en", val)
 			}
 			opts.locale = val
-			continue
-		}
-		if !endOfFlags && (arg == "--format" || strings.HasPrefix(arg, "--format=")) {
-			val, nextIdx, err := flagValue(args, i, "--format")
+		case "--format":
+			val, err := sc.NonEmptyValue()
 			if err != nil {
 				return options{}, err
 			}
-			i = nextIdx
 			if val != "text" && val != "json" {
 				return options{}, fmt.Errorf("invalid --format value %q: expected text or json", val)
 			}
 			opts.format = val
-			continue
+		default:
+			return options{}, fmt.Errorf("unknown flag %q", sc.Raw())
 		}
-		if !endOfFlags && strings.HasPrefix(arg, "-") && arg != "-" {
-			return options{}, fmt.Errorf("unknown flag %q", arg)
-		}
-		if opts.filePath != "" {
-			return options{}, fmt.Errorf("unexpected extra argument %q", arg)
-		}
-		opts.filePath = arg
 	}
 
 	if opts.filePath == "" {
 		return options{}, errors.New("missing table file path (usage: vizctl lint-table <file.md|file.html> [--max-cols 7] [--locale pt|en] [--format text|json])")
 	}
 	return opts, nil
-}
-
-func flagValue(args []string, idx int, name string) (string, int, error) {
-	if val, ok := strings.CutPrefix(args[idx], name+"="); ok {
-		if val == "" {
-			return "", idx, fmt.Errorf("flag %s requires a value", name)
-		}
-		return val, idx, nil
-	}
-	if idx+1 >= len(args) {
-		return "", idx, fmt.Errorf("flag %s requires a value", name)
-	}
-	return args[idx+1], idx + 1, nil
 }
 
 func normalizeNewlines(s string) string {
@@ -431,11 +404,20 @@ func parseNumericValue(c, locale string) (float64, bool) {
 		s = s[1:]
 	}
 	var b strings.Builder
+	var suf strings.Builder
 	b.Grow(len(s))
+	seenDigit := false
 	for i := range len(s) {
 		ch := s[i]
 		if (ch >= '0' && ch <= '9') || ch == '.' || ch == ',' {
-			b.WriteByte(ch)
+			if suf.Len() == 0 {
+				b.WriteByte(ch)
+				if ch >= '0' && ch <= '9' {
+					seenDigit = true
+				}
+			}
+		} else if seenDigit && ch != ' ' && ch != '\t' && ch != '%' {
+			suf.WriteByte(ch)
 		}
 	}
 	numStr := b.String()
@@ -451,6 +433,24 @@ func parseNumericValue(c, locale string) (float64, bool) {
 	val, err := strconv.ParseFloat(numStr, 64)
 	if err != nil {
 		return 0, false
+	}
+	switch strings.ToLower(strings.TrimSpace(suf.String())) {
+	case "k", "kb":
+		val *= 1e3
+	case "m", "mb":
+		val *= 1e6
+	case "b", "bn", "g", "gb":
+		val *= 1e9
+	case "t", "tb":
+		val *= 1e12
+	case "kib":
+		val *= 1024
+	case "mib":
+		val *= 1024 * 1024
+	case "gib":
+		val *= 1024 * 1024 * 1024
+	case "tib":
+		val *= 1024 * 1024 * 1024 * 1024
 	}
 	if neg {
 		val = -val

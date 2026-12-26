@@ -4,7 +4,6 @@
 package tokens
 
 import (
-	"bytes"
 	_ "embed"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -15,15 +14,12 @@ import (
 	"slices"
 	"strings"
 	"text/tabwriter"
+
+	"github.com/alexrios/vizctl/internal/cli"
 )
 
 //go:embed default_tokens.json
 var defaultTokensJSON []byte
-
-// DefaultTokensJSON returns a copy of the embedded neutral default token profile.
-func DefaultTokensJSON() []byte {
-	return bytes.Clone(defaultTokensJSON)
-}
 
 const usageText = `Usage: vizctl tokens [--scope all|chart|table] [--format table|json] [--profile NAME|FILE]
 
@@ -107,9 +103,10 @@ func ListProfiles() []string {
 	return out
 }
 
-// ResolveConfigFile resolves a profile file following the order: explicit env override -> named profile
-// (explicitProfile or $VIZCTL_PROFILE; "default" returns "") -> root config dir
-// -> "". Named profiles return the path if it exists on disk.
+// ResolveConfigFile resolves a profile file following the order: explicit env
+// override -> named profile (explicitProfile or $VIZCTL_PROFILE; "default"
+// returns "") -> root config dir -> "". Named profiles return the path if it
+// exists on disk.
 func ResolveConfigFile(name, envName, explicitProfile string) string {
 	if envName != "" {
 		if env := strings.TrimSpace(os.Getenv(envName)); env != "" {
@@ -167,7 +164,7 @@ func isFilePathArg(arg string) bool {
 func loadProfile(explicit string) ([]byte, string, error) {
 	explicit = strings.TrimSpace(explicit)
 	if explicit != "" {
-		if explicit == "default" && !isFilePathArg(explicit) {
+		if explicit == "default" {
 			return defaultTokensJSON, "embedded:default", nil
 		}
 		if isFilePathArg(explicit) {
@@ -338,37 +335,34 @@ func flattenSection(tw *tabwriter.Writer, prefix string, val any) {
 
 func parseArgs(args []string) (cliOptions, error) {
 	opts := cliOptions{scope: "all", format: "table"}
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		switch {
-		case arg == "-h" || arg == "--help":
+	sc := cli.NewScanner(args)
+	for sc.Next() {
+		if !sc.IsFlag() {
+			return opts, fmt.Errorf("unknown argument %q", sc.Raw())
+		}
+		switch sc.Name() {
+		case "-h", "--help":
 			opts.help = true
-		case arg == "--scope":
-			if i+1 >= len(args) {
-				return opts, fmt.Errorf("--scope requires a value")
+		case "--scope":
+			v, err := sc.Value()
+			if err != nil {
+				return opts, err
 			}
-			i++
-			opts.scope = args[i]
-		case strings.HasPrefix(arg, "--scope="):
-			opts.scope = strings.TrimPrefix(arg, "--scope=")
-		case arg == "--format":
-			if i+1 >= len(args) {
-				return opts, fmt.Errorf("--format requires a value")
+			opts.scope = v
+		case "--format":
+			v, err := sc.Value()
+			if err != nil {
+				return opts, err
 			}
-			i++
-			opts.format = args[i]
-		case strings.HasPrefix(arg, "--format="):
-			opts.format = strings.TrimPrefix(arg, "--format=")
-		case arg == "--profile":
-			if i+1 >= len(args) {
-				return opts, fmt.Errorf("--profile requires a file path")
+			opts.format = v
+		case "--profile":
+			v, err := sc.Value()
+			if err != nil {
+				return opts, err
 			}
-			i++
-			opts.profile = args[i]
-		case strings.HasPrefix(arg, "--profile="):
-			opts.profile = strings.TrimPrefix(arg, "--profile=")
+			opts.profile = v
 		default:
-			return opts, fmt.Errorf("unknown argument %q", arg)
+			return opts, fmt.Errorf("unknown argument %q", sc.Raw())
 		}
 	}
 	if opts.help {

@@ -119,6 +119,11 @@ func TestDispatchErrorsReturnTwo(t *testing.T) {
 }
 
 func TestEndToEndSubcommandSmoke(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("VIZCTL_PROFILE", "")
+	t.Setenv("VIZCTL_TOKENS_FILE", "")
+	t.Setenv("VIZCTL_THEME_FILE", "")
+	t.Setenv("VIZCTL_THEME_DARK_FILE", "")
 	tmp := t.TempDir()
 
 	// 1. tokens

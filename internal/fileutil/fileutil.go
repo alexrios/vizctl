@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // StageFile writes data to a temporary file in targetDir using pattern.
@@ -22,7 +23,7 @@ func StageFile(path string, data []byte) (tmpPath string, cleanup func(), err er
 		mode = info.Mode().Perm()
 	}
 	ext := filepath.Ext(filepath.Base(path))
-	if ext == "" {
+	if ext == "" || strings.ContainsRune(ext, '*') {
 		ext = ".tmp"
 	}
 	tmp, err := os.CreateTemp(dir, ".vizctl-*"+ext)

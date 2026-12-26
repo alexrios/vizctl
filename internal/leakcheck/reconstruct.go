@@ -448,7 +448,13 @@ func extractFallbackHTML(content string, allowHosts map[string]bool) ([]string, 
 	}
 
 	addData := func(data string) {
-		if len(stack) == 0 || data == "" {
+		if data == "" {
+			return
+		}
+		if len(stack) == 0 {
+			if strings.TrimSpace(data) != "" {
+				standalone = append(standalone, data)
+			}
 			return
 		}
 		for i := len(stack) - 1; i >= 0; i-- {
@@ -895,6 +901,24 @@ func extractJSONReconstructions(content string, allowHosts map[string]bool) ([]s
 		case string:
 			if strings.TrimSpace(n) != "" {
 				textUnits = append(textUnits, n)
+				if strings.ContainsAny(n, "\r\n") {
+					var lines []string
+					for _, ln := range splitLines(n) {
+						if trimmed := strings.TrimSpace(ln); trimmed != "" {
+							lines = append(lines, trimmed)
+						}
+					}
+					if len(lines) > 0 {
+						adj := strings.Join(lines, "")
+						spc := strings.Join(lines, " ")
+						if adj != n {
+							textUnits = append(textUnits, adj)
+						}
+						if spc != n {
+							textUnits = append(textUnits, spc)
+						}
+					}
+				}
 			}
 
 		case []any:

@@ -25,8 +25,14 @@ func lintMarkdown(text string, opts options, rep *reporter) error {
 		if i < len(lines) {
 			ln = lines[i]
 		}
+		// CommonMark §4.5: code fences allow at most 3 leading spaces (no leading tabs).
+		leadSpaces := 0
+		for leadSpaces < len(ln) && ln[leadSpaces] == ' ' && leadSpaces < 4 {
+			leadSpaces++
+		}
+		isFenceIndent := leadSpaces <= 3 && (leadSpaces >= len(ln) || ln[leadSpaces] != '\t')
 		trimmed := strings.TrimSpace(ln)
-		if !inFence && len(trimmed) >= 3 && (trimmed[0] == '`' || trimmed[0] == '~') {
+		if isFenceIndent && !inFence && len(trimmed) >= 3 && (trimmed[0] == '`' || trimmed[0] == '~') {
 			ch := trimmed[0]
 			count := 0
 			for count < len(trimmed) && trimmed[count] == ch {
@@ -45,13 +51,15 @@ func lintMarkdown(text string, opts options, rep *reporter) error {
 			}
 		}
 		if inFence {
-			count := 0
-			for count < len(trimmed) && trimmed[count] == fenceChar {
-				count++
-			}
-			if count >= fenceLen && strings.TrimSpace(trimmed[count:]) == "" {
-				inFence = false
-				fenceLen = 0
+			if isFenceIndent {
+				count := 0
+				for count < len(trimmed) && trimmed[count] == fenceChar {
+					count++
+				}
+				if count >= fenceLen && strings.TrimSpace(trimmed[count:]) == "" {
+					inFence = false
+					fenceLen = 0
+				}
 			}
 			continue
 		}

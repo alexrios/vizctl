@@ -84,6 +84,18 @@ func TestLeakCheckBypassesFixed(t *testing.T) {
 			content: `{"title":"Report alice\u0040corp.com"}`,
 			wantHit: true,
 		},
+		{
+			name:    "html body text entity encoded secret email path",
+			ext:     ".html",
+			content: `<html><body><p>ghp_&#49;234567890abcdefghijklmnopqrstuv</p><td>alice&#64;corp.com</td><div>/home/&#97;lex/secret</div></body></html>`,
+			wantHit: true,
+		},
+		{
+			name:    "json multiline split secret in detail field",
+			ext:     ".json",
+			content: `{"version":1,"detail":"ghp_1234567890\nabcdefghijklmnopqrstuv"}`,
+			wantHit: true,
+		},
 	}
 
 	dir := t.TempDir()

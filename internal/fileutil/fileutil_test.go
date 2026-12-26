@@ -106,6 +106,7 @@ func TestStageFilePreservesExtension(t *testing.T) {
 		{"chart.svg", ".svg"},
 		{"page.html", ".html"},
 		{"noext", ".tmp"},
+		{"foo.a*svg", ".tmp"},
 	} {
 		tmp, cleanup, err := StageFile(filepath.Join(dir, tc.target), []byte("ok"))
 		if err != nil {
@@ -114,6 +115,9 @@ func TestStageFilePreservesExtension(t *testing.T) {
 		defer cleanup()
 		if !strings.HasSuffix(tmp, tc.want) {
 			t.Fatalf("StageFile(%q) produced %q, want suffix %q", tc.target, tmp, tc.want)
+		}
+		if strings.ContainsRune(filepath.Base(tmp), '*') {
+			t.Fatalf("StageFile(%q) left literal '*' in %q", tc.target, tmp)
 		}
 	}
 }

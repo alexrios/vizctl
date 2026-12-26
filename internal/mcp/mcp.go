@@ -1344,9 +1344,13 @@ func renderExcalidraw(args map[string]any) *excalidrawResult {
 
 	tmpDir, err := os.MkdirTemp("", "vizctl-mcp-excalidraw-*")
 	if err != nil {
+		outTitle, outScene := title, sceneJSON
+		if fromFile {
+			outTitle, outScene = "Excalidraw diagram", ""
+		}
 		return &excalidrawResult{
-			Title:       title,
-			SceneJSON:   sceneJSON,
+			Title:       outTitle,
+			SceneJSON:   outScene,
 			Strict:      strict,
 			LintItems:   []lintItem{},
 			RenderError: err.Error(),
@@ -1357,9 +1361,13 @@ func renderExcalidraw(args map[string]any) *excalidrawResult {
 	scenePath := filepath.Join(tmpDir, "scene.excalidraw")
 	svgPath := filepath.Join(tmpDir, "scene.svg")
 	if err := os.WriteFile(scenePath, []byte(sceneJSON), 0o600); err != nil {
+		outTitle, outScene := title, sceneJSON
+		if fromFile {
+			outTitle, outScene = "Excalidraw diagram", ""
+		}
 		return &excalidrawResult{
-			Title:       title,
-			SceneJSON:   sceneJSON,
+			Title:       outTitle,
+			SceneJSON:   outScene,
 			Strict:      strict,
 			LintItems:   []lintItem{},
 			RenderError: err.Error(),
@@ -1389,13 +1397,20 @@ func renderExcalidraw(args map[string]any) *excalidrawResult {
 				RenderError: renderErr,
 			}
 		}
-		outScene := sceneJSON
 		if fromFile {
-			outScene = ""
+			return &excalidrawResult{
+				Title:       "Excalidraw diagram",
+				SceneJSON:   "",
+				Strict:      strict,
+				LintOK:      lintOK,
+				LintRaw:     "",
+				LintItems:   []lintItem{},
+				RenderError: renderErr,
+			}
 		}
 		return &excalidrawResult{
 			Title:       title,
-			SceneJSON:   outScene,
+			SceneJSON:   sceneJSON,
 			Strict:      strict,
 			LintOK:      lintOK,
 			LintRaw:     lintRaw,
@@ -1406,6 +1421,17 @@ func renderExcalidraw(args map[string]any) *excalidrawResult {
 
 	svgBytes, err := os.ReadFile(svgPath)
 	if err != nil {
+		if fromFile {
+			return &excalidrawResult{
+				Title:       "Excalidraw diagram",
+				SceneJSON:   "",
+				Strict:      strict,
+				LintOK:      lintOK,
+				LintRaw:     "",
+				LintItems:   []lintItem{},
+				RenderError: err.Error(),
+			}
+		}
 		return &excalidrawResult{
 			Title:       title,
 			SceneJSON:   sceneJSON,
@@ -1431,6 +1457,7 @@ func renderExcalidraw(args map[string]any) *excalidrawResult {
 func renderD2(args map[string]any) *d2Result {
 	source := demoD2Source
 	fallbackTitle := "D2 diagram"
+	fromFile := false
 	if s, ok := args["source"].(string); ok && strings.TrimSpace(s) != "" {
 		trimmed := strings.TrimSpace(s)
 		if !strings.Contains(trimmed, "\n") {
@@ -1438,6 +1465,7 @@ func renderD2(args map[string]any) *d2Result {
 				if b, err := os.ReadFile(trimmed); err == nil {
 					source = string(b)
 					fallbackTitle = filepath.Base(trimmed)
+					fromFile = true
 				} else {
 					source = s
 				}
@@ -1462,9 +1490,13 @@ func renderD2(args map[string]any) *d2Result {
 
 	tmpDir, err := os.MkdirTemp("", "vizctl-mcp-d2-*")
 	if err != nil {
+		outTitle, outSource := title, source
+		if fromFile {
+			outTitle, outSource = fallbackTitle, ""
+		}
 		return &d2Result{
-			Title:       title,
-			Source:      source,
+			Title:       outTitle,
+			Source:      outSource,
 			Layout:      layout,
 			Sketch:      sketch,
 			LintItems:   []lintItem{},
@@ -1476,9 +1508,13 @@ func renderD2(args map[string]any) *d2Result {
 	d2Path := filepath.Join(tmpDir, "diagram.d2")
 	svgPath := filepath.Join(tmpDir, "diagram.svg")
 	if err := os.WriteFile(d2Path, []byte(source), 0o600); err != nil {
+		outTitle, outSource := title, source
+		if fromFile {
+			outTitle, outSource = fallbackTitle, ""
+		}
 		return &d2Result{
-			Title:       title,
-			Source:      source,
+			Title:       outTitle,
+			Source:      outSource,
 			Layout:      layout,
 			Sketch:      sketch,
 			LintItems:   []lintItem{},
@@ -1510,6 +1546,18 @@ func renderD2(args map[string]any) *d2Result {
 				RenderError: renderErr,
 			}
 		}
+		if fromFile {
+			return &d2Result{
+				Title:       fallbackTitle,
+				Source:      "",
+				Layout:      layout,
+				Sketch:      sketch,
+				LintOK:      lintOK,
+				LintRaw:     "",
+				LintItems:   []lintItem{},
+				RenderError: renderErr,
+			}
+		}
 		return &d2Result{
 			Title:       title,
 			Source:      source,
@@ -1524,6 +1572,18 @@ func renderD2(args map[string]any) *d2Result {
 
 	svgBytes, err := os.ReadFile(svgPath)
 	if err != nil {
+		if fromFile {
+			return &d2Result{
+				Title:       fallbackTitle,
+				Source:      "",
+				Layout:      layout,
+				Sketch:      sketch,
+				LintOK:      lintOK,
+				LintRaw:     "",
+				LintItems:   []lintItem{},
+				RenderError: err.Error(),
+			}
+		}
 		return &d2Result{
 			Title:       title,
 			Source:      source,

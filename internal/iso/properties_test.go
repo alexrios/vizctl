@@ -203,6 +203,31 @@ func TestRenderIsoBoolFlagsDenyGuardAndExtremeCoords(t *testing.T) {
 		}
 	}
 
+	// Single entity at 1e307 and pair at ±2e306 must not emit Inf grid lines or Inf viewBox.
+	hugePos, hugeNeg, zero := 1e307, -2e306, 0.0
+	vcSingle := BuildStepCanvas(ResolvedStep{
+		Scene: Scene{Entities: []Entity{{ID: "a", Kind: "service", Label: "A", X: &hugePos, Y: &zero}}},
+	})
+	for _, it := range vcSingle.Items {
+		if it.Class == "iso-grid" {
+			for _, p := range it.Points {
+				if math.IsInf(p.X, 0) || math.IsInf(p.Y, 0) || math.IsNaN(p.X) || math.IsNaN(p.Y) {
+					t.Fatalf("1e307 emitted non-finite grid point: %+v", p)
+				}
+			}
+		}
+	}
+	hugePos2 := 2e306
+	vcPair := BuildStepCanvas(ResolvedStep{
+		Scene: Scene{Entities: []Entity{
+			{ID: "a", Kind: "service", Label: "A", X: &hugeNeg, Y: &zero},
+			{ID: "b", Kind: "service", Label: "B", X: &hugePos2, Y: &zero},
+		}},
+	})
+	if strings.Contains(vcPair.ToSVG(), "Inf") {
+		t.Fatalf("SVG viewBox contains Inf on ±2e306 entities")
+	}
+
 	// Duplicate link IDs must keep distinct routed paths.
 	x0, y0, x1, y1 := 0.0, 0.0, 4.0, 0.0
 	entMap := map[string]Entity{

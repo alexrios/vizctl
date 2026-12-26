@@ -154,33 +154,51 @@ func BuildStepCanvas(step ResolvedStep) *VectorCanvas {
 			gx0, gx1 := math.Floor(minGX)-1.5, math.Ceil(maxGX)+1.5
 			gy0, gy1 := math.Floor(minGY)-1.5, math.Ceil(maxGY)+1.5
 			spanX, spanY := gx1-gx0, gy1-gy0
-			if !math.IsNaN(spanX) && !math.IsInf(spanX, 0) && !math.IsNaN(spanY) && !math.IsInf(spanY, 0) {
+			c00, c10 := project(gx0, gy0, 0), project(gx1, gy0, 0)
+			c01, c11 := project(gx0, gy1, 0), project(gx1, gy1, 0)
+			finitePt := func(q pt) bool {
+				return !math.IsNaN(q.X) && !math.IsInf(q.X, 0) && !math.IsNaN(q.Y) && !math.IsInf(q.Y, 0)
+			}
+			if !math.IsNaN(spanX) && !math.IsInf(spanX, 0) && !math.IsNaN(spanY) && !math.IsInf(spanY, 0) &&
+				finitePt(c00) && finitePt(c10) && finitePt(c01) && finitePt(c11) {
 				stepX := max(1.0, math.Ceil(spanX/maxGridLines))
 				stepY := max(1.0, math.Ceil(spanY/maxGridLines))
+				var prevX float64
 				for i := 0; i <= maxGridLines; i++ {
 					x := gx0 + float64(i)*stepX
-					if math.IsNaN(x) || x > gx1+1e-9 {
+					if math.IsNaN(x) || x > gx1+1e-9 || (i > 0 && x == prevX) {
 						break
+					}
+					prevX = x
+					p0, p1 := project(x, gy0, 0), project(x, gy1, 0)
+					if !finitePt(p0) || !finitePt(p1) {
+						continue
 					}
 					vc.Items = append(vc.Items, VectorItem{
 						Kind:     "polyline",
 						Class:    "iso-grid",
-						Points:   []pt{project(x, gy0, 0), project(x, gy1, 0)},
+						Points:   []pt{p0, p1},
 						Fill:     "none",
 						Stroke:   p.GridStroke,
 						StrokeW:  0.85,
 						StrokeOp: 0.48,
 					})
 				}
+				var prevY float64
 				for i := 0; i <= maxGridLines; i++ {
 					y := gy0 + float64(i)*stepY
-					if math.IsNaN(y) || y > gy1+1e-9 {
+					if math.IsNaN(y) || y > gy1+1e-9 || (i > 0 && y == prevY) {
 						break
+					}
+					prevY = y
+					p0, p1 := project(gx0, y, 0), project(gx1, y, 0)
+					if !finitePt(p0) || !finitePt(p1) {
+						continue
 					}
 					vc.Items = append(vc.Items, VectorItem{
 						Kind:     "polyline",
 						Class:    "iso-grid",
-						Points:   []pt{project(gx0, y, 0), project(gx1, y, 0)},
+						Points:   []pt{p0, p1},
 						Fill:     "none",
 						Stroke:   p.GridStroke,
 						StrokeW:  0.85,
@@ -574,7 +592,9 @@ func BuildStepCanvas(step ResolvedStep) *VectorCanvas {
 		add(it)
 	}
 
-	if math.IsInf(vc.ViewBox.MinX, 1) {
+	if math.IsInf(vc.ViewBox.MinX, 1) ||
+		math.IsInf(vc.ViewBox.MaxX-vc.ViewBox.MinX, 0) ||
+		math.IsInf(vc.ViewBox.MaxY-vc.ViewBox.MinY, 0) {
 		vc.ViewBox = rect{MinX: -120, MinY: -80, MaxX: 120, MaxY: 80}
 	} else {
 		pad := 36.0

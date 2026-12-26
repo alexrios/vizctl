@@ -389,12 +389,22 @@ func Run(args []string, stdout, stderr io.Writer) int {
 					return 1
 				}
 			}
-			tmpSVG, cleanup, err := fileutil.StageFile(filepath.Join(os.TempDir(), "vizctl-d2-scan.svg"), cachedSVG)
+			tmpFile, err := os.CreateTemp("", "vizctl-d2-scan-*.svg")
 			if err != nil {
 				fmt.Fprintf(stderr, "render-d2: %v\n", err)
 				return 1
 			}
-			defer cleanup()
+			tmpSVG := tmpFile.Name()
+			defer func() { _ = os.Remove(tmpSVG) }()
+			if _, err := tmpFile.Write(cachedSVG); err != nil {
+				_ = tmpFile.Close()
+				fmt.Fprintf(stderr, "render-d2: %v\n", err)
+				return 1
+			}
+			if err := tmpFile.Close(); err != nil {
+				fmt.Fprintf(stderr, "render-d2: %v\n", err)
+				return 1
+			}
 			svgOutputs = append(svgOutputs, tmpSVG)
 		}
 		if code := runInProcessLeakCheck(svgOutputs, opts, stdout, stderr); code != 0 {

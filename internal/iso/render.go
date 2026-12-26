@@ -462,6 +462,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
+	if !skipLeak && hasDeny {
+		if err := guardIsoDenyList(denyList, outputPath, previewPath); err != nil {
+			_, _ = fmt.Fprintf(stderr, "leak_check: error: %v\n", err)
+			return 2
+		}
+	}
+
 	colors, err := loadProfile(profile)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
@@ -481,15 +488,27 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	defer cleanup()
 
-	if !skipLeak && hasDeny {
-		if err := guardIsoDenyList(denyList, outputPath, previewPath); err != nil {
-			_, _ = fmt.Fprintf(stderr, "leak_check: error: %v\n", err)
-			return 2
-		}
-	}
-
 	if !skipLeak {
-		leakArgs := []string{inputPath, tmpPath}
+		scanPath := tmpPath
+		if ext := strings.ToLower(filepath.Ext(tmpPath)); ext != ".html" && ext != ".htm" {
+			scanFile, err := os.CreateTemp("", "vizctl-iso-scan-*.html")
+			if err != nil {
+				_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
+				return 1
+			}
+			scanPath = scanFile.Name()
+			defer func() { _ = os.Remove(scanPath) }()
+			if _, err := scanFile.Write(htmlBytes); err != nil {
+				_ = scanFile.Close()
+				_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
+				return 1
+			}
+			if err := scanFile.Close(); err != nil {
+				_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
+				return 1
+			}
+		}
+		leakArgs := []string{inputPath, scanPath}
 		if hasDeny {
 			leakArgs = append(leakArgs, "--deny-list", denyList)
 		}

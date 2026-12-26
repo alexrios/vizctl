@@ -167,7 +167,11 @@ func buildReconstructedStreams(items []positionedText, allowHosts map[string]boo
 		if it.y == nil {
 			continue
 		}
-		rowKey := int64(math.RoundToEven(*it.y * 10))
+		scaledY := *it.y * 10
+		if math.IsNaN(scaledY) || math.IsInf(scaledY, 0) || math.Abs(scaledY) > 9e18 {
+			continue
+		}
+		rowKey := int64(math.RoundToEven(scaledY))
 		xKey := float64(idx)
 		if it.x != nil {
 			xKey = *it.x
@@ -215,10 +219,11 @@ func buildReconstructedStreams(items []positionedText, allowHosts map[string]boo
 }
 
 type xmlNode struct {
-	tag      string
-	attrs    map[string]string
-	parent   *xmlNode
-	children []xmlChild
+	tag       string
+	attrs     map[string]string
+	textAttrs []string
+	parent    *xmlNode
+	children  []xmlChild
 }
 
 type xmlChild struct {
@@ -287,16 +292,18 @@ func parseStrictXML(content string) (*xmlNode, error) {
 				tag = after
 			}
 			var attrs map[string]string
+			var textAttrs []string
 			for _, a := range t.Attr {
-				if a.Name.Space != "" {
-					continue
-				}
 				k := strings.ToLower(a.Name.Local)
-				if k == "x" || k == "y" {
+				if a.Name.Space == "" && (k == "x" || k == "y") {
 					if attrs == nil {
 						attrs = make(map[string]string, 2)
 					}
 					attrs[k] = a.Value
+					continue
+				}
+				if isLeakSensitiveAttr(k) && strings.TrimSpace(a.Value) != "" {
+					textAttrs = append(textAttrs, a.Value)
 				}
 			}
 			var parent *xmlNode
@@ -304,9 +311,10 @@ func parseStrictXML(content string) (*xmlNode, error) {
 				parent = stack[len(stack)-1]
 			}
 			elem := &xmlNode{
-				tag:    tag,
-				attrs:  attrs,
-				parent: parent,
+				tag:       tag,
+				attrs:     attrs,
+				textAttrs: textAttrs,
+				parent:    parent,
 			}
 			if parent != nil {
 				parent.children = append(parent.children, xmlChild{elem: elem})
@@ -336,16 +344,25 @@ func parseStrictXML(content string) (*xmlNode, error) {
 	return root, nil
 }
 
-func extractXMLReconstructions(content string, allowHosts map[string]bool) []string {
+func extractXMLReconstructions(content string, allowHosts map[string]bool, isHTML bool) []string {
 	var (
 		standalone []string
 		positioned []positionedText
 	)
 
-	root, err := parseStrictXML(content)
+	var root *xmlNode
+	var err error
+	if isHTML {
+		err = errors.New("html uses fallback extractor")
+	} else {
+		root, err = parseStrictXML(content)
+	}
 	if err == nil {
 		var walk func(n *xmlNode)
 		walk = func(n *xmlNode) {
+			if len(n.textAttrs) > 0 {
+				standalone = append(standalone, n.textAttrs...)
+			}
 			if svgTextTags[n.tag] && !(n.tag == "tspan" && n.hasTextAncestor()) {
 				var frags []string
 				n.collectTextFrags(&frags)
@@ -691,15 +708,29 @@ func isHTMLSpace(b byte) bool {
 	return b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\f'
 }
 
+func isLeakSensitiveAttr(name string) bool {
+	if strings.HasPrefix(name, "data-") || strings.HasPrefix(name, "aria-") {
+		return true
+	}
+	switch name {
+	case "href", "src", "action", "formaction", "title", "alt", "label", "summary", "content", "placeholder", "value", "desc":
+		return true
+	}
+	return false
+}
+
+type jsonKV struct {
+	key string
+	val any
+}
+
 type jsonObject struct {
-	keys []string
-	vals map[string]any
+	entries []jsonKV
+	vals    map[string]any
 }
 
 func (o *jsonObject) set(k string, v any) {
-	if _, exists := o.vals[k]; !exists {
-		o.keys = append(o.keys, k)
-	}
+	o.entries = append(o.entries, jsonKV{key: k, val: v})
 	o.vals[k] = v
 }
 
@@ -808,31 +839,38 @@ func extractJSONReconstructions(content string, allowHosts map[string]bool) ([]s
 		case *jsonObject:
 			xVal := parseFloatAny(n.get("x"))
 			yVal := parseFloatAny(n.get("y"))
-			if rawText, ok := n.get("text").(string); ok && strings.TrimSpace(rawText) != "" {
-				textUnits = append(textUnits, rawText)
-				var lines []string
-				for _, ln := range splitLines(rawText) {
-					if trimmed := strings.TrimSpace(ln); trimmed != "" {
-						lines = append(lines, trimmed)
+			for _, kv := range n.entries {
+				switch kv.key {
+				case "text":
+					if rawText, ok := kv.val.(string); ok && strings.TrimSpace(rawText) != "" {
+						textUnits = append(textUnits, rawText)
+						var lines []string
+						for _, ln := range splitLines(rawText) {
+							if trimmed := strings.TrimSpace(ln); trimmed != "" {
+								lines = append(lines, trimmed)
+							}
+						}
+						collapsedAdj := strings.Join(lines, "")
+						collapsedSpc := strings.Join(lines, " ")
+						if collapsedAdj != rawText {
+							textUnits = append(textUnits, collapsedAdj)
+						}
+						if collapsedSpc != rawText {
+							textUnits = append(textUnits, collapsedSpc)
+						}
+						positionedAdj = append(positionedAdj, positionedText{text: collapsedAdj, x: xVal, y: yVal})
+						positionedSpc = append(positionedSpc, positionedText{text: collapsedSpc, x: xVal, y: yVal})
+					} else {
+						walk(kv.val)
 					}
-				}
-				collapsedAdj := strings.Join(lines, "")
-				collapsedSpc := strings.Join(lines, " ")
-				if collapsedAdj != rawText {
-					textUnits = append(textUnits, collapsedAdj)
-				}
-				if collapsedSpc != rawText {
-					textUnits = append(textUnits, collapsedSpc)
-				}
-				positionedAdj = append(positionedAdj, positionedText{text: collapsedAdj, x: xVal, y: yVal})
-				positionedSpc = append(positionedSpc, positionedText{text: collapsedSpc, x: xVal, y: yVal})
-			}
-			if rawLink, ok := n.get("link").(string); ok && strings.TrimSpace(rawLink) != "" {
-				linkUnits = append(linkUnits, rawLink)
-			}
-			for _, key := range n.keys {
-				if key != "text" && key != "link" {
-					walk(n.vals[key])
+				case "link":
+					if rawLink, ok := kv.val.(string); ok && strings.TrimSpace(rawLink) != "" {
+						linkUnits = append(linkUnits, rawLink)
+					} else {
+						walk(kv.val)
+					}
+				default:
+					walk(kv.val)
 				}
 			}
 

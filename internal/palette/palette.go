@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/alexrios/vizctl/internal/cli"
 )
 
 const (
@@ -217,52 +219,20 @@ func Run(args []string, stdout, stderr io.Writer) int {
 }
 
 func parseArgs(args []string) (options, error) {
-	opts := options{
-		mode:   "light",
-		pairs:  "adjacent",
-		format: "text",
-	}
+	opts := options{mode: "light", pairs: "adjacent", format: "text"}
 	var positional []string
-
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			positional = append(positional, args[i+1:]...)
-			break
-		}
-		if !strings.HasPrefix(arg, "-") || arg == "-" {
-			positional = append(positional, arg)
+	sc := cli.NewScanner(args)
+	for sc.Next() {
+		if !sc.IsFlag() {
+			positional = append(positional, sc.Raw())
 			continue
 		}
-
-		name, val, hasEq := strings.Cut(arg, "=")
-		nextVal := func() (string, error) {
-			if hasEq {
-				return val, nil
-			}
-			if i+1 >= len(args) {
-				return "", fmt.Errorf("flag %s requer um valor", name)
-			}
-			i++
-			return args[i], nil
-		}
-		parseBool := func() (bool, error) {
-			if !hasEq {
-				return true, nil
-			}
-			b, err := strconv.ParseBool(val)
-			if err != nil {
-				return false, fmt.Errorf("valor inválido para %s: %q", name, val)
-			}
-			return b, nil
-		}
-
-		switch name {
+		switch sc.Name() {
 		case "-h", "--help":
 			opts.help = true
 			return opts, nil
 		case "--mode":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
@@ -271,13 +241,13 @@ func parseArgs(args []string) (options, error) {
 			}
 			opts.mode = v
 		case "--surface":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
 			opts.surface = v
 		case "--pairs":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
@@ -286,19 +256,19 @@ func parseArgs(args []string) (options, error) {
 			}
 			opts.pairs = v
 		case "--ordinal":
-			b, err := parseBool()
+			b, err := sc.Bool()
 			if err != nil {
 				return options{}, err
 			}
 			opts.ordinal = b
 		case "--tritan":
-			b, err := parseBool()
+			b, err := sc.Bool()
 			if err != nil {
 				return options{}, err
 			}
 			opts.tritan = b
 		case "--format":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
@@ -307,7 +277,7 @@ func parseArgs(args []string) (options, error) {
 			}
 			opts.format = v
 		default:
-			return options{}, fmt.Errorf("flag desconhecida: %s", name)
+			return options{}, fmt.Errorf("flag desconhecida: %s", sc.Name())
 		}
 	}
 
@@ -369,6 +339,9 @@ func oklch(hex string) (L, C, hue float64) {
 	hue = math.Mod(math.Atan2(b, a)*180.0/math.Pi, 360.0)
 	if hue < 0 {
 		hue += 360.0
+	}
+	if hue >= 360.0 {
+		hue = 0
 	}
 	return L, C, hue
 }
@@ -473,67 +446,74 @@ func validateCategorical(colors []string, mode, surface, pairs string, models []
 		}
 	}
 
-	type cvdCandidate struct {
-		de   float64
-		kind string
-		c1   string
-		c2   string
-	}
-	worstCVD := cvdCandidate{de: 99.0}
-	hasCVD := false
-	for _, m := range models {
-		for _, p := range pairIdx {
-			c1, c2 := colors[p[0]], colors[p[1]]
-			de := deltaE(simulateCVD(c1, m.matrix), simulateCVD(c2, m.matrix))
-			cand := cvdCandidate{de: de, kind: m.name, c1: c1, c2: c2}
-			if !hasCVD || compareCVD(cand, worstCVD) < 0 {
-				worstCVD = cand
-				hasCVD = true
+	if len(pairIdx) == 0 {
+		rep = append(rep,
+			checkResult{state: "PASS", name: "Separação CVD", detail: "cor única (sem pares para comparar)"},
+			checkResult{state: "PASS", name: "Piso visão normal", detail: "cor única (sem pares para comparar)"},
+		)
+	} else {
+		type cvdCandidate struct {
+			de   float64
+			kind string
+			c1   string
+			c2   string
+		}
+		worstCVD := cvdCandidate{de: 99.0}
+		hasCVD := false
+		for _, m := range models {
+			for _, p := range pairIdx {
+				c1, c2 := colors[p[0]], colors[p[1]]
+				de := deltaE(simulateCVD(c1, m.matrix), simulateCVD(c2, m.matrix))
+				cand := cvdCandidate{de: de, kind: m.name, c1: c1, c2: c2}
+				if !hasCVD || compareCVD(cand, worstCVD) < 0 {
+					worstCVD = cand
+					hasCVD = true
+				}
 			}
 		}
-	}
 
-	cvdState := "FAIL"
-	switch {
-	case worstCVD.de >= cvdTarget:
-		cvdState = "PASS"
-	case worstCVD.de >= cvdFloor:
-		cvdState = "WARN"
-	default:
-		ok = false
-	}
-	rep = append(rep, checkResult{
-		state:  cvdState,
-		name:   "Separação CVD",
-		detail: fmt.Sprintf("pior par %s %s x %s dE %.1f (%s); alvo >= %.1f, piso %.1f", pairs, worstCVD.c1, worstCVD.c2, worstCVD.de, worstCVD.kind, cvdTarget, cvdFloor),
-	})
-
-	type normCandidate struct {
-		de float64
-		c1 string
-		c2 string
-	}
-	worstNorm := normCandidate{de: 99.0}
-	hasNorm := false
-	for _, p := range pairIdx {
-		c1, c2 := colors[p[0]], colors[p[1]]
-		de := deltaE(linearRGB(c1), linearRGB(c2))
-		cand := normCandidate{de: de, c1: c1, c2: c2}
-		if !hasNorm || compareNorm(cand, worstNorm) < 0 {
-			worstNorm = cand
-			hasNorm = true
+		cvdState := "FAIL"
+		switch {
+		case worstCVD.de >= cvdTarget:
+			cvdState = "PASS"
+		case worstCVD.de >= cvdFloor:
+			cvdState = "WARN"
+		default:
+			ok = false
 		}
+		rep = append(rep, checkResult{
+			state:  cvdState,
+			name:   "Separação CVD",
+			detail: fmt.Sprintf("pior par %s %s x %s dE %.1f (%s); alvo >= %.1f, piso %.1f", pairs, worstCVD.c1, worstCVD.c2, worstCVD.de, worstCVD.kind, cvdTarget, cvdFloor),
+		})
+
+		type normCandidate struct {
+			de float64
+			c1 string
+			c2 string
+		}
+		worstNorm := normCandidate{de: 99.0}
+		hasNorm := false
+		for _, p := range pairIdx {
+			c1, c2 := colors[p[0]], colors[p[1]]
+			de := deltaE(linearRGB(c1), linearRGB(c2))
+			cand := normCandidate{de: de, c1: c1, c2: c2}
+			if !hasNorm || compareNorm(cand, worstNorm) < 0 {
+				worstNorm = cand
+				hasNorm = true
+			}
+		}
+		normState := "PASS"
+		if worstNorm.de < normalFloor {
+			normState = "FAIL"
+			ok = false
+		}
+		rep = append(rep, checkResult{
+			state:  normState,
+			name:   "Piso visão normal",
+			detail: fmt.Sprintf("pior par %s %s x %s dE %.1f; piso %.1f", pairs, worstNorm.c1, worstNorm.c2, worstNorm.de, normalFloor),
+		})
 	}
-	normState := "PASS"
-	if worstNorm.de < normalFloor {
-		normState = "FAIL"
-		ok = false
-	}
-	rep = append(rep, checkResult{
-		state:  normState,
-		name:   "Piso visão normal",
-		detail: fmt.Sprintf("pior par %s %s x %s dE %.1f; piso %.1f", pairs, worstNorm.c1, worstNorm.c2, worstNorm.de, normalFloor),
-	})
 
 	var lowContrast []colorFloatPair
 	for _, c := range colors {
@@ -564,11 +544,14 @@ func validateOrdinal(colors []string, mode, surface string) ([]checkResult, bool
 	rep := make([]checkResult, 0, 4)
 
 	ls := make([]float64, len(colors))
-	hues := make([]float64, len(colors))
+	hues := make([]float64, 0, len(colors))
 	for i, c := range colors {
-		L, _, h := oklch(c)
+		L, C, h := oklch(c)
 		ls[i] = L
-		hues[i] = h
+		// Achromatic neutrals (black/gray/white) have undefined hue in OKLCH.
+		if C >= 1e-4 {
+			hues = append(hues, h)
+		}
 	}
 
 	asc, desc := true, true

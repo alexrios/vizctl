@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/alexrios/vego"
+	"github.com/alexrios/vizctl/internal/cli"
+	"github.com/alexrios/vizctl/internal/fileutil"
 	"github.com/alexrios/vizctl/internal/leakcheck"
 	"github.com/alexrios/vizctl/internal/speclint"
 	"github.com/alexrios/vizctl/internal/tokens"
@@ -158,9 +160,15 @@ func runWithFontsDir(args []string, fontsDirOverride string, stdout, stderr io.W
 		}
 	}
 
-	if err := embedLocalData(spec, filepath.Dir(absSpecPath)); err != nil {
+	var embeddedPaths []string
+	if err := embedLocalData(spec, filepath.Dir(absSpecPath), &embeddedPaths); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
+	}
+	if !opts.noLeakCheck && len(embeddedPaths) > 0 {
+		if lcCode := runInProcessLeakCheck(embeddedPaths, opts, stdout, stderr); lcCode != 0 {
+			return lcCode
+		}
 	}
 
 	if !opts.noTheme {
@@ -233,18 +241,38 @@ func runWithFontsDir(args []string, fontsDirOverride string, stdout, stderr io.W
 		fmt.Fprintln(stderr, warn)
 	}
 
+	type stagedOutput struct {
+		targetPath string
+		tmpPath    string
+		cleanup    func()
+		isSVG      bool
+	}
+	staged := make([]stagedOutput, 0, len(opts.outPaths))
+	defer func() {
+		for _, s := range staged {
+			if s.cleanup != nil {
+				s.cleanup()
+			}
+		}
+	}()
+
 	var svgOutputs []string
 	for _, outPath := range opts.outPaths {
 		var data []byte
-		if strings.EqualFold(filepath.Ext(outPath), ".svg") {
+		isSVG := strings.EqualFold(filepath.Ext(outPath), ".svg")
+		if isSVG {
 			data = rendered.SVG
-			svgOutputs = append(svgOutputs, outPath)
 		} else {
 			data = rendered.PNG
 		}
-		if err := os.WriteFile(outPath, data, 0o644); err != nil {
+		tmpPath, cleanup, err := fileutil.StageFile(outPath, data)
+		if err != nil {
 			fmt.Fprintf(stderr, "erro escrevendo saída: %v\n", err)
 			return 1
+		}
+		staged = append(staged, stagedOutput{targetPath: outPath, tmpPath: tmpPath, cleanup: cleanup, isSVG: isSVG})
+		if isSVG {
+			svgOutputs = append(svgOutputs, tmpPath)
 		}
 	}
 
@@ -252,6 +280,14 @@ func runWithFontsDir(args []string, fontsDirOverride string, stdout, stderr io.W
 		if lcCode := runInProcessLeakCheck(svgOutputs, opts, stdout, stderr); lcCode != 0 {
 			return lcCode
 		}
+	}
+
+	for i := range staged {
+		if err := fileutil.CommitFile(staged[i].tmpPath, staged[i].targetPath); err != nil {
+			fmt.Fprintf(stderr, "erro escrevendo saída: %v\n", err)
+			return 1
+		}
+		staged[i].cleanup = nil
 	}
 
 	for _, outPath := range opts.outPaths {
@@ -318,50 +354,20 @@ func guardDenyListAgainstOutputs(denyPath string, outPaths []string) error {
 }
 
 func parseArgs(args []string) (options, error) {
-	opts := options{
-		scale: 2.0,
-	}
+	opts := options{scale: 2.0}
 	var positional []string
-
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			positional = append(positional, args[i+1:]...)
-			break
-		}
-		if !strings.HasPrefix(arg, "-") || arg == "-" {
-			positional = append(positional, arg)
+	sc := cli.NewScanner(args)
+	for sc.Next() {
+		if !sc.IsFlag() {
+			positional = append(positional, sc.Raw())
 			continue
 		}
-
-		name, val, hasEq := strings.Cut(arg, "=")
-		nextVal := func() (string, error) {
-			if hasEq {
-				return val, nil
-			}
-			if i+1 >= len(args) {
-				return "", fmt.Errorf("flag %s requer um valor", name)
-			}
-			i++
-			return args[i], nil
-		}
-		parseBool := func() (bool, error) {
-			if !hasEq {
-				return true, nil
-			}
-			b, err := strconv.ParseBool(val)
-			if err != nil {
-				return false, fmt.Errorf("valor inválido para %s: %q", name, val)
-			}
-			return b, nil
-		}
-
-		switch name {
+		switch sc.Name() {
 		case "-h", "--help":
 			opts.help = true
 			return opts, nil
 		case "-o", "--out":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
@@ -370,7 +376,7 @@ func parseArgs(args []string) (options, error) {
 			}
 			opts.outPaths = append(opts.outPaths, v)
 		case "--scale":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
@@ -380,56 +386,55 @@ func parseArgs(args []string) (options, error) {
 			}
 			opts.scale = f
 		case "--dark":
-			b, err := parseBool()
+			b, err := sc.Bool()
 			if err != nil {
 				return options{}, err
 			}
 			opts.dark = b
 		case "--no-theme":
-			b, err := parseBool()
+			b, err := sc.Bool()
 			if err != nil {
 				return options{}, err
 			}
 			opts.noTheme = b
 		case "--profile":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
 			opts.profile = v
 		case "--theme":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
 			opts.themePath = v
 		case "--no-lint":
-			b, err := parseBool()
+			b, err := sc.Bool()
 			if err != nil {
 				return options{}, err
 			}
 			opts.noLint = b
 		case "--no-leak-check":
-			b, err := parseBool()
+			b, err := sc.Bool()
 			if err != nil {
 				return options{}, err
 			}
 			opts.noLeakCheck = b
 		case "--deny-list":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
-			opts.denyList = v
-			opts.hasDeny = true
+			opts.denyList, opts.hasDeny = v, true
 		case "--allow-host":
-			v, err := nextVal()
+			v, err := sc.Value()
 			if err != nil {
 				return options{}, err
 			}
 			opts.allowHosts = append(opts.allowHosts, v)
 		default:
-			return options{}, fmt.Errorf("flag desconhecida: %s", name)
+			return options{}, fmt.Errorf("flag desconhecida: %s", sc.Name())
 		}
 	}
 
@@ -475,7 +480,7 @@ func deepMerge(base, extra map[string]any) map[string]any {
 	return out
 }
 
-func embedLocalData(node map[string]any, baseDir string) error {
+func embedLocalData(node map[string]any, baseDir string, embeddedPaths *[]string) error {
 	for _, key := range []string{"layer", "concat", "hconcat", "vconcat"} {
 		arr, ok := node[key].([]any)
 		if !ok {
@@ -486,13 +491,13 @@ func embedLocalData(node map[string]any, baseDir string) error {
 			if !ok {
 				continue
 			}
-			if err := embedLocalData(sub, baseDir); err != nil {
+			if err := embedLocalData(sub, baseDir, embeddedPaths); err != nil {
 				return err
 			}
 		}
 	}
 	if sub, ok := node["spec"].(map[string]any); ok {
-		if err := embedLocalData(sub, baseDir); err != nil {
+		if err := embedLocalData(sub, baseDir, embeddedPaths); err != nil {
 			return err
 		}
 	}
@@ -502,7 +507,7 @@ func embedLocalData(node map[string]any, baseDir string) error {
 		return nil
 	}
 	rawURL, _ := dataMap["url"].(string)
-	if rawURL == "" || strings.Contains(rawURL, "://") {
+	if rawURL == "" || strings.Contains(rawURL, "://") || strings.HasPrefix(rawURL, "//") {
 		return nil
 	}
 
@@ -517,6 +522,9 @@ func embedLocalData(node map[string]any, baseDir string) error {
 
 	if _, err := os.Stat(resolved); err != nil {
 		return fmt.Errorf("data.url não encontrado: %s", resolved)
+	}
+	if embeddedPaths != nil {
+		*embeddedPaths = append(*embeddedPaths, resolved)
 	}
 
 	isCSV := strings.EqualFold(filepath.Ext(resolved), ".csv")

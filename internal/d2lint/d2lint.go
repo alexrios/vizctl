@@ -13,6 +13,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/alexrios/vizctl/internal/cli"
 )
 
 var reservedKeys = map[string]bool{
@@ -106,38 +108,31 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	const usage = "Uso: vizctl lint-d2 <arquivo.d2> [...] [--format text|json]"
 	format := "text"
 	var paths []string
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			paths = append(paths, args[i+1:]...)
-			break
+	sc := cli.NewScanner(args)
+	for sc.Next() {
+		if !sc.IsFlag() {
+			paths = append(paths, sc.Raw())
+			continue
 		}
-		if arg == "-h" || arg == "--help" {
+		switch sc.Name() {
+		case "-h", "--help":
 			fmt.Fprintln(stdout, usage)
 			return 0
-		}
-		if strings.HasPrefix(arg, "-") && arg != "-" {
-			name, val, hasEq := strings.Cut(arg, "=")
-			if name == "--format" {
-				if !hasEq {
-					if i+1 >= len(args) {
-						fmt.Fprintln(stderr, "lint-d2: flag --format requer um valor")
-						return 2
-					}
-					i++
-					val = args[i]
-				}
-				if val != "text" && val != "json" {
-					fmt.Fprintf(stderr, "lint-d2: --format inválido %q: esperado text ou json\n", val)
-					return 2
-				}
-				format = val
-				continue
+		case "--format":
+			val, err := sc.Value()
+			if err != nil {
+				fmt.Fprintf(stderr, "lint-d2: %v\n", err)
+				return 2
 			}
-			fmt.Fprintf(stderr, "lint-d2: flag desconhecida: %s\n", arg)
+			if val != "text" && val != "json" {
+				fmt.Fprintf(stderr, "lint-d2: --format inválido %q: esperado text ou json\n", val)
+				return 2
+			}
+			format = val
+		default:
+			fmt.Fprintf(stderr, "lint-d2: flag desconhecida: %s\n", sc.Raw())
 			return 2
 		}
-		paths = append(paths, arg)
 	}
 	if len(paths) == 0 {
 		fmt.Fprintln(stderr, usage)
@@ -291,11 +286,17 @@ func parseLines(lines []string) ([]*d2Node, []*d2Edge, map[string]bool) {
 			return skipBlocks[f.key]
 		})
 
-		quoted := quoteMaskRe.ReplaceAllString(body, `"Q"`)
+		quoted := quoteMaskRe.ReplaceAllStringFunc(body, func(m string) string {
+			inner := strings.TrimSpace(m[1 : len(m)-1])
+			if inner == "" {
+				return `""`
+			}
+			return `"Q"`
+		})
 		if edgeRe.MatchString(quoted) && !strings.HasPrefix(body, "(") {
 			label := ""
 			if m := edgeLabelRe.FindStringSubmatch(quoted); m != nil {
-				label = strings.TrimSpace(m[1])
+				label = strings.Trim(strings.TrimSpace(m[1]), `"`)
 			}
 			edge := &d2Edge{
 				line:  ln,
@@ -324,7 +325,9 @@ func parseLines(lines []string) ([]*d2Node, []*d2Edge, map[string]bool) {
 		}
 
 		if isReservedOrProperty(key) {
-			seen[key] = true
+			if !skipping && len(stack) == 0 {
+				seen[key] = true
+			}
 			if top != nil && top.node != nil {
 				switch key {
 				case "class":

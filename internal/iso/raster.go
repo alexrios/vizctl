@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alexrios/vizctl/internal/fileutil"
 	"github.com/d2lang/d2/d2renderers/d2fonts"
 	"github.com/d2lang/d2/d2renderers/d2raster"
 	"github.com/d2lang/d2/d2renderers/d2scene"
@@ -26,8 +27,14 @@ func (vc *VectorCanvas) RenderPreviewPNG(ctx context.Context) ([]byte, int, int,
 		return nil, 0, 0, err
 	}
 
+	// Rasterize directly near previewMaxWidth instead of oversampling large diagrams
+	// at 1.5x only to discard most pixels during downscaling.
+	scale := 1.5
+	if vbW := vc.ViewBox.MaxX - vc.ViewBox.MinX; vbW > 0 {
+		scale = min(1.5, max(0.25, float64(previewMaxWidth)/vbW))
+	}
 	frameOpts := d2raster.FrameOptions{
-		Scale:                 1.5,
+		Scale:                 scale,
 		Background:            parseHexColor(vc.Bg, 1.0),
 		MaxWidth:              8192,
 		MaxHeight:             8192,
@@ -197,54 +204,15 @@ func (vc *VectorCanvas) toD2SceneDocument() (*d2scene.Document, error) {
 }
 
 func buildRoundedPathCmds(pts []pt, radius float64, closed bool) []d2scene.PathCommand {
-	n := len(pts)
-	if n < 2 {
+	if len(pts) < 2 {
 		return nil
 	}
-	if radius <= 0 || n < 3 {
-		cmds := make([]d2scene.PathCommand, 0, n+1)
-		cmds = append(cmds, d2scene.MoveTo(pts[0].X, pts[0].Y))
-		for _, q := range pts[1:] {
-			cmds = append(cmds, d2scene.LineTo(q.X, q.Y))
-		}
-		if closed {
-			cmds = append(cmds, d2scene.ClosePath())
-		}
-		return cmds
-	}
-	cmds := make([]d2scene.PathCommand, 0, n*2+2)
-	for i := 0; i < n; i++ {
-		if !closed && (i == 0 || i == n-1) {
-			if i == 0 {
-				cmds = append(cmds, d2scene.MoveTo(pts[i].X, pts[i].Y))
-			} else {
-				cmds = append(cmds, d2scene.LineTo(pts[i].X, pts[i].Y))
-			}
-			continue
-		}
-		prev := pts[(i-1+n)%n]
-		curr := pts[i]
-		next := pts[(i+1)%n]
-		d1 := math.Hypot(curr.X-prev.X, curr.Y-prev.Y)
-		d2 := math.Hypot(next.X-curr.X, next.Y-curr.Y)
-		if d1 < 1e-4 || d2 < 1e-4 {
-			if i == 0 {
-				cmds = append(cmds, d2scene.MoveTo(curr.X, curr.Y))
-			} else {
-				cmds = append(cmds, d2scene.LineTo(curr.X, curr.Y))
-			}
-			continue
-		}
-		r := min(radius, min(d1*0.42, d2*0.42))
-		pStart := pt{X: curr.X - (curr.X-prev.X)/d1*r, Y: curr.Y - (curr.Y-prev.Y)/d1*r}
-		pEnd := pt{X: curr.X + (next.X-curr.X)/d2*r, Y: curr.Y + (next.Y-curr.Y)/d2*r}
-		if i == 0 {
-			cmds = append(cmds, d2scene.MoveTo(pStart.X, pStart.Y))
-		} else {
-			cmds = append(cmds, d2scene.LineTo(pStart.X, pStart.Y))
-		}
-		cmds = append(cmds, d2scene.QuadraticTo(curr.X, curr.Y, pEnd.X, pEnd.Y))
-	}
+	cmds := make([]d2scene.PathCommand, 0, len(pts)*2+2)
+	walkRoundedPath(pts, radius, closed,
+		func(p pt) { cmds = append(cmds, d2scene.MoveTo(p.X, p.Y)) },
+		func(p pt) { cmds = append(cmds, d2scene.LineTo(p.X, p.Y)) },
+		func(c, e pt) { cmds = append(cmds, d2scene.QuadraticTo(c.X, c.Y, e.X, e.Y)) },
+	)
 	if closed {
 		cmds = append(cmds, d2scene.ClosePath())
 	}
@@ -252,7 +220,15 @@ func buildRoundedPathCmds(pts []pt, radius float64, closed bool) []d2scene.PathC
 }
 
 func roundedRectPath(x, y, w, h, r float64, fill d2scene.Paint, stroke *d2scene.Stroke) d2scene.Path {
-	if r <= 0 {
+	if w < 0 {
+		x += w
+		w = -w
+	}
+	if h < 0 {
+		y += h
+		h = -h
+	}
+	if r <= 0 || w == 0 || h == 0 {
 		return d2scene.Path{
 			Commands: []d2scene.PathCommand{
 				d2scene.MoveTo(x, y),
@@ -285,70 +261,20 @@ func roundedRectPath(x, y, w, h, r float64, fill d2scene.Paint, stroke *d2scene.
 }
 
 func parseHexColor(hex string, alpha float64) color.NRGBA {
+	if math.IsNaN(alpha) || math.IsInf(alpha, 0) {
+		alpha = 1.0
+	}
+	a := uint8(math.Round(min(1, max(0, alpha)) * 255))
 	raw := strings.TrimPrefix(strings.TrimSpace(hex), "#")
 	if len(raw) != 6 {
-		return color.NRGBA{R: 31, G: 41, B: 55, A: uint8(math.Round(alpha * 255))}
+		return color.NRGBA{R: 31, G: 41, B: 55, A: a}
 	}
 	r, _ := strconv.ParseUint(raw[0:2], 16, 8)
 	g, _ := strconv.ParseUint(raw[2:4], 16, 8)
 	b, _ := strconv.ParseUint(raw[4:6], 16, 8)
-	return color.NRGBA{R: uint8(r), G: uint8(g), B: uint8(b), A: uint8(math.Round(min(1, max(0, alpha)) * 255))}
+	return color.NRGBA{R: uint8(r), G: uint8(g), B: uint8(b), A: a}
 }
 
-// downscaleWidth resamples an image to targetWidth using area averaging.
 func downscaleWidth(src image.Image, targetWidth int) *image.NRGBA {
-	sb := src.Bounds()
-	sw, sh := sb.Dx(), sb.Dy()
-	if sw <= targetWidth || targetWidth <= 0 {
-		out := image.NewNRGBA(image.Rect(0, 0, sw, sh))
-		for y := 0; y < sh; y++ {
-			for x := 0; x < sw; x++ {
-				out.Set(x, y, src.At(sb.Min.X+x, sb.Min.Y+y))
-			}
-		}
-		return out
-	}
-	scale := float64(sw) / float64(targetWidth)
-	th := max(1, int(math.Round(float64(sh)/scale)))
-	dst := image.NewNRGBA(image.Rect(0, 0, targetWidth, th))
-
-	for y := 0; y < th; y++ {
-		sy0 := float64(y) * scale
-		sy1 := min(float64(sh), float64(y+1)*scale)
-		iy0, iy1 := int(math.Floor(sy0)), int(math.Ceil(sy1))
-		for x := 0; x < targetWidth; x++ {
-			sx0 := float64(x) * scale
-			sx1 := min(float64(sw), float64(x+1)*scale)
-			ix0, ix1 := int(math.Floor(sx0)), int(math.Ceil(sx1))
-			var rSum, gSum, bSum, aSum, wSum float64
-			for iy := iy0; iy < iy1; iy++ {
-				wy := min(float64(iy+1), sy1) - max(float64(iy), sy0)
-				if wy <= 0 {
-					continue
-				}
-				for ix := ix0; ix < ix1; ix++ {
-					wx := min(float64(ix+1), sx1) - max(float64(ix), sx0)
-					if wx <= 0 {
-						continue
-					}
-					w := wx * wy
-					c := color.NRGBAModel.Convert(src.At(sb.Min.X+ix, sb.Min.Y+iy)).(color.NRGBA)
-					rSum += float64(c.R) * w
-					gSum += float64(c.G) * w
-					bSum += float64(c.B) * w
-					aSum += float64(c.A) * w
-					wSum += w
-				}
-			}
-			if wSum > 0 {
-				dst.SetNRGBA(x, y, color.NRGBA{
-					R: uint8(min(255, max(0, math.Round(rSum/wSum)))),
-					G: uint8(min(255, max(0, math.Round(gSum/wSum)))),
-					B: uint8(min(255, max(0, math.Round(bSum/wSum)))),
-					A: uint8(min(255, max(0, math.Round(aSum/wSum)))),
-				})
-			}
-		}
-	}
-	return dst
+	return fileutil.DownscaleWidth(src, targetWidth)
 }

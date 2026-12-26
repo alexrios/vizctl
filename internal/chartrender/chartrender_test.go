@@ -43,6 +43,20 @@ const canonicalMAUCSV = `mes,mau
 2026-08-01,11300
 `
 
+func TestMain(m *testing.M) {
+	tmp, err := os.MkdirTemp("", "vizctl-chartrender-test-*")
+	if err != nil {
+		panic(err)
+	}
+	_ = os.Setenv("XDG_CONFIG_HOME", tmp)
+	for _, k := range []string{"VIZCTL_PROFILE", "VIZCTL_TOKENS_FILE", "VIZCTL_THEME_FILE", "VIZCTL_THEME_DARK_FILE"} {
+		_ = os.Unsetenv(k)
+	}
+	code := m.Run()
+	_ = os.RemoveAll(tmp)
+	os.Exit(code)
+}
+
 func TestRenderChartSVGAndPNGWithCSVLocaleAndThemes(t *testing.T) {
 	t.Parallel()
 
@@ -161,7 +175,7 @@ func TestRenderChartEdgeCases(t *testing.T) {
 		}
 		spec := `{
   "title": "Spec vence config do tema",
-  "config": {"background": "#ABCDEF"},
+  "config": {"background": "#ABCDEF", "font": "Outfit"},
   "layer": [{
     "data": {"url": "pts.json"},
     "mark": "bar",

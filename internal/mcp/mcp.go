@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/alexrios/vizctl/internal/chartrender"
+	"github.com/alexrios/vizctl/internal/cli"
 	"github.com/alexrios/vizctl/internal/d2lint"
 	"github.com/alexrios/vizctl/internal/d2render"
 	"github.com/alexrios/vizctl/internal/excalidraw"
@@ -604,21 +605,22 @@ func RunWithIO(args []string, version string, stdin io.Reader, stdout, stderr io
 
 func parseArgs(args []string) (cliOptions, error) {
 	var opts cliOptions
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		switch {
-		case arg == "-h" || arg == "--help":
+	sc := cli.NewScanner(args)
+	for sc.Next() {
+		if !sc.IsFlag() {
+			return opts, fmt.Errorf("unknown argument %q", sc.Raw())
+		}
+		switch sc.Name() {
+		case "-h", "--help":
 			opts.help = true
-		case arg == "--app-html":
-			if i+1 >= len(args) {
+		case "--app-html":
+			v, err := sc.Value()
+			if err != nil {
 				return opts, fmt.Errorf("--app-html requires a file path")
 			}
-			i++
-			opts.appHTML = args[i]
-		case strings.HasPrefix(arg, "--app-html="):
-			opts.appHTML = strings.TrimPrefix(arg, "--app-html=")
+			opts.appHTML = v
 		default:
-			return opts, fmt.Errorf("unknown argument %q", arg)
+			return opts, fmt.Errorf("unknown argument %q", sc.Raw())
 		}
 	}
 	return opts, nil
@@ -647,6 +649,17 @@ func (s *server) serve(stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		if len(req.ID) == 0 {
 			// Notification; never reply.
+			continue
+		}
+		if req.JSONRPC != "2.0" {
+			if werr := writeResponse(stdout, rpcResponse{
+				JSONRPC: "2.0",
+				ID:      req.ID,
+				Error:   &rpcError{Code: -32600, Message: "invalid request: jsonrpc must be \"2.0\""},
+			}); werr != nil {
+				_, _ = fmt.Fprintf(stderr, "vizctl mcp: encode error: %v\n", werr)
+				return 1
+			}
 			continue
 		}
 		res, rpcErr := s.handle(req.Method, req.Params)
@@ -1256,13 +1269,18 @@ func renderChart(args map[string]any) *chartResult {
 	_, lErr, lCode := runInProcess(chartrender.Run, lightArgs...)
 	_, dErr, dCode := runInProcess(chartrender.Run, darkArgs...)
 	if lCode != 0 || dCode != 0 {
+		renderErr := strings.TrimSpace(lErr + " " + dErr)
+		redacted := spec
+		if strings.Contains(renderErr, "leak_check") {
+			redacted = ""
+		}
 		return &chartResult{
 			Title:       "Render error",
-			SpecJSON:    spec,
-			LintOK:      lintOK && len(items) == 0,
+			SpecJSON:    redacted,
+			LintOK:      lintOK,
 			LintRaw:     lintRaw,
 			LintItems:   items,
-			RenderError: strings.TrimSpace(lErr + " " + dErr),
+			RenderError: renderErr,
 		}
 	}
 
@@ -1286,7 +1304,7 @@ func renderChart(args map[string]any) *chartResult {
 		SpecJSON:  spec,
 		LightSVG:  string(lightSVG),
 		DarkSVG:   string(darkSVG),
-		LintOK:    lintOK && len(items) == 0,
+		LintOK:    lintOK,
 		LintRaw:   lintRaw,
 		LintItems: items,
 	}
@@ -1351,14 +1369,19 @@ func renderExcalidraw(args map[string]any) *excalidrawResult {
 
 	rOut, rErr, rCode := runInProcess(excalidraw.Run, scenePath, "-o", svgPath, "--no-lint")
 	if rCode != 0 {
+		renderErr := cmp.Or(strings.TrimSpace(rErr), strings.TrimSpace(rOut), "render-excalidraw failed")
+		redacted := sceneJSON
+		if strings.Contains(renderErr, "leak_check") {
+			redacted = ""
+		}
 		return &excalidrawResult{
 			Title:       title,
-			SceneJSON:   sceneJSON,
+			SceneJSON:   redacted,
 			Strict:      strict,
 			LintOK:      lintOK,
 			LintRaw:     lintRaw,
 			LintItems:   items,
-			RenderError: cmp.Or(strings.TrimSpace(rErr), strings.TrimSpace(rOut), "render-excalidraw failed"),
+			RenderError: renderErr,
 		}
 	}
 
@@ -1455,15 +1478,20 @@ func renderD2(args map[string]any) *d2Result {
 	renderArgs = append(renderArgs, "--no-lint")
 	rOut, rErr, rCode := runInProcess(d2render.Run, renderArgs...)
 	if rCode != 0 {
+		renderErr := cmp.Or(strings.TrimSpace(rErr), strings.TrimSpace(rOut), "render-d2 failed")
+		redacted := source
+		if strings.Contains(renderErr, "leak_check") {
+			redacted = ""
+		}
 		return &d2Result{
 			Title:       title,
-			Source:      source,
+			Source:      redacted,
 			Layout:      layout,
 			Sketch:      sketch,
 			LintOK:      lintOK,
 			LintRaw:     lintRaw,
 			LintItems:   items,
-			RenderError: cmp.Or(strings.TrimSpace(rErr), strings.TrimSpace(rOut), "render-d2 failed"),
+			RenderError: renderErr,
 		}
 	}
 
@@ -1588,7 +1616,7 @@ func renderIso(args map[string]any) *isoResult {
 			msg := cmp.Or(strings.TrimSpace(lcErr), strings.TrimSpace(lcOut), "leak-check blocked preview")
 			return &isoResult{
 				Title:       cmp.Or(spec.Title, "2.5D Iso diagram"),
-				SpecJSON:    specJSON,
+				SpecJSON:    "",
 				LintItems:   []lintItem{},
 				RenderError: "leak-check failed: " + msg,
 			}
@@ -1647,6 +1675,32 @@ func renderIso(args map[string]any) *isoResult {
 		title = cmp.Or(steps[0].Title, title)
 		summary = cmp.Or(steps[0].Summary, summary)
 		svg = steps[0].SVG
+	}
+
+	// Post-render leak-check across every rendered Iso SVG so SVG-assembled strings cannot bypass spec scan.
+	if len(steps) > 0 {
+		if tmpDir, err := os.MkdirTemp("", "vizctl-mcp-iso-svg-*"); err == nil {
+			defer func() { _ = os.RemoveAll(tmpDir) }()
+			svgPaths := make([]string, 0, len(steps))
+			for i, st := range steps {
+				p := filepath.Join(tmpDir, fmt.Sprintf("step-%d.svg", i))
+				if err := os.WriteFile(p, []byte(st.SVG), 0o600); err == nil {
+					svgPaths = append(svgPaths, p)
+				}
+			}
+			if len(svgPaths) > 0 {
+				if lcOut, lcErr, lcCode := runInProcess(leakcheck.Run, svgPaths...); lcCode != 0 {
+					msg := cmp.Or(strings.TrimSpace(lcErr), strings.TrimSpace(lcOut), "leak-check blocked preview")
+					return &isoResult{
+						Title:       title,
+						SpecJSON:    "",
+						LintItems:   items,
+						LintOK:      lintOK,
+						RenderError: "leak-check failed: " + msg,
+					}
+				}
+			}
+		}
 	}
 
 	return &isoResult{
@@ -1769,6 +1823,13 @@ func splitRuleMessage(s string) (code, msg string) {
 	return "", trimmed
 }
 
+func toolResult(text string, payload labPayload) map[string]any {
+	return map[string]any{
+		"content":           []map[string]any{{"type": "text", "text": text}},
+		"structuredContent": payload,
+	}
+}
+
 func (s *server) handleToolCall(name string, args map[string]any) map[string]any {
 	if args == nil {
 		args = map[string]any{}
@@ -1778,141 +1839,91 @@ func (s *server) handleToolCall(name string, args map[string]any) map[string]any
 	availableProfiles := ensureProfileListed(listAvailableProfiles(), activeProfile)
 	ver := s.vizctlVersionString()
 
+	base := func(tab string, withTokens bool) labPayload {
+		p := labPayload{
+			ActiveTab:         tab,
+			ActiveProfile:     activeProfile,
+			AvailableProfiles: availableProfiles,
+			VizctlVersion:     ver,
+		}
+		if withTokens {
+			p.Tokens = tok
+		}
+		return p
+	}
+	renderDefaultChart := func() *chartResult {
+		chartArgs := map[string]any{"profile": activeProfile}
+		if spec, ok := args["spec"].(string); ok && strings.TrimSpace(spec) != "" {
+			chartArgs["spec"] = spec
+		}
+		return renderChart(chartArgs)
+	}
+
 	switch name {
 	case "preview_palette":
 		pal := validatePalette(args, tok)
-		payload := labPayload{
-			ActiveTab:         "palette",
-			ActiveProfile:     activeProfile,
-			AvailableProfiles: availableProfiles,
-			VizctlVersion:     ver,
-			Tokens:            tok,
-			Palette:           pal,
-		}
-		return map[string]any{
-			"content":           []map[string]any{{"type": "text", "text": pal.Summary + "\n" + pal.Raw}},
-			"structuredContent": payload,
-		}
+		p := base("palette", true)
+		p.Palette = pal
+		return toolResult(pal.Summary+"\n"+pal.Raw, p)
 
 	case "validate_palette_app":
 		pal := validatePalette(args, tok)
-		payload := labPayload{
-			ActiveProfile:     activeProfile,
-			AvailableProfiles: availableProfiles,
-			VizctlVersion:     ver,
-			Palette:           pal,
-		}
-		return map[string]any{
-			"content":           []map[string]any{{"type": "text", "text": pal.Summary}},
-			"structuredContent": payload,
-		}
+		p := base("", false)
+		p.Palette = pal
+		return toolResult(pal.Summary, p)
 
 	case "preview_chart":
 		ch := renderChart(args)
-		payload := labPayload{
-			ActiveTab:         "chart",
-			ActiveProfile:     activeProfile,
-			AvailableProfiles: availableProfiles,
-			VizctlVersion:     ver,
-			Tokens:            tok,
-			Chart:             ch,
-		}
+		p := base("chart", true)
+		p.Chart = ch
 		text := fmt.Sprintf("Chart rendered: %s (light %d B, dark %d B, lint ok: %v)", ch.Title, len(ch.LightSVG), len(ch.DarkSVG), ch.LintOK)
 		if ch.RenderError != "" {
 			text = "Chart render error: " + ch.RenderError
 		}
-		return map[string]any{
-			"content":           []map[string]any{{"type": "text", "text": text}},
-			"structuredContent": payload,
-		}
+		return toolResult(text, p)
 
 	case "render_chart_app":
 		ch := renderChart(args)
-		payload := labPayload{
-			ActiveProfile:     activeProfile,
-			AvailableProfiles: availableProfiles,
-			VizctlVersion:     ver,
-			Chart:             ch,
-		}
-		return map[string]any{
-			"content":           []map[string]any{{"type": "text", "text": ch.Title}},
-			"structuredContent": payload,
-		}
+		p := base("", false)
+		p.Chart = ch
+		return toolResult(ch.Title, p)
 
 	case "preview_excalidraw":
 		ex := renderExcalidraw(args)
-		payload := labPayload{
-			ActiveTab:         "excalidraw",
-			ActiveProfile:     activeProfile,
-			AvailableProfiles: availableProfiles,
-			VizctlVersion:     ver,
-			Tokens:            tok,
-			Excalidraw:        ex,
-		}
+		p := base("excalidraw", true)
+		p.Excalidraw = ex
 		text := fmt.Sprintf("Excalidraw rendered: %s (%d B, strict: %v, lint ok: %v)", ex.Title, len(ex.SVG), ex.Strict, ex.LintOK)
 		if ex.RenderError != "" {
 			text = "Excalidraw render error: " + ex.RenderError
 		}
-		return map[string]any{
-			"content":           []map[string]any{{"type": "text", "text": text}},
-			"structuredContent": payload,
-		}
+		return toolResult(text, p)
 
 	case "render_excalidraw_app":
 		ex := renderExcalidraw(args)
-		payload := labPayload{
-			ActiveProfile:     activeProfile,
-			AvailableProfiles: availableProfiles,
-			VizctlVersion:     ver,
-			Excalidraw:        ex,
-		}
-		return map[string]any{
-			"content":           []map[string]any{{"type": "text", "text": ex.Title}},
-			"structuredContent": payload,
-		}
+		p := base("", false)
+		p.Excalidraw = ex
+		return toolResult(ex.Title, p)
 
 	case "preview_d2":
 		d2Res := renderD2(args)
-		payload := labPayload{
-			ActiveTab:         "d2",
-			ActiveProfile:     activeProfile,
-			AvailableProfiles: availableProfiles,
-			VizctlVersion:     ver,
-			Tokens:            tok,
-			D2:                d2Res,
-		}
+		p := base("d2", true)
+		p.D2 = d2Res
 		text := fmt.Sprintf("D2 rendered: %s (%d B, layout: %s, sketch: %v, lint ok: %v)", d2Res.Title, len(d2Res.SVG), d2Res.Layout, d2Res.Sketch, d2Res.LintOK)
 		if d2Res.RenderError != "" {
 			text = "D2 render error: " + d2Res.RenderError
 		}
-		return map[string]any{
-			"content":           []map[string]any{{"type": "text", "text": text}},
-			"structuredContent": payload,
-		}
+		return toolResult(text, p)
 
 	case "render_d2_app":
 		d2Res := renderD2(args)
-		payload := labPayload{
-			ActiveProfile:     activeProfile,
-			AvailableProfiles: availableProfiles,
-			VizctlVersion:     ver,
-			D2:                d2Res,
-		}
-		return map[string]any{
-			"content":           []map[string]any{{"type": "text", "text": d2Res.Title}},
-			"structuredContent": payload,
-		}
+		p := base("", false)
+		p.D2 = d2Res
+		return toolResult(d2Res.Title, p)
 
 	case "preview_iso":
 		isoRes := renderIso(args)
-		payload := labPayload{
-			ActiveTab:         "iso",
-			ActiveProfile:     activeProfile,
-			AvailableProfiles: availableProfiles,
-			VizctlVersion:     ver,
-			Tokens:            tok,
-			Iso:               isoRes,
-		}
+		p := base("iso", true)
+		p.Iso = isoRes
 		text := fmt.Sprintf("2.5D Iso rendered: %s (%d B, lint ok: %v)", isoRes.Title, len(isoRes.SVG), isoRes.LintOK)
 		if len(isoRes.Steps) > 1 {
 			text = fmt.Sprintf("2.5D Iso rendered: %s (%d steps, %d B, lint ok: %v)", isoRes.Title, len(isoRes.Steps), len(isoRes.SVG), isoRes.LintOK)
@@ -1920,64 +1931,25 @@ func (s *server) handleToolCall(name string, args map[string]any) map[string]any
 		if isoRes.RenderError != "" {
 			text = "2.5D Iso render error: " + isoRes.RenderError
 		}
-		return map[string]any{
-			"content":           []map[string]any{{"type": "text", "text": text}},
-			"structuredContent": payload,
-		}
+		return toolResult(text, p)
 
 	case "render_iso_app":
 		isoRes := renderIso(args)
-		payload := labPayload{
-			ActiveProfile:     activeProfile,
-			AvailableProfiles: availableProfiles,
-			VizctlVersion:     ver,
-			Iso:               isoRes,
-		}
-		return map[string]any{
-			"content":           []map[string]any{{"type": "text", "text": isoRes.Title}},
-			"structuredContent": payload,
-		}
+		p := base("", false)
+		p.Iso = isoRes
+		return toolResult(isoRes.Title, p)
 
 	case "select_profile_app":
-		pal := validatePalette(map[string]any{}, tok)
-		chartArgs := map[string]any{"profile": activeProfile}
-		if spec, ok := args["spec"].(string); ok && strings.TrimSpace(spec) != "" {
-			chartArgs["spec"] = spec
-		}
-		ch := renderChart(chartArgs)
-		payload := labPayload{
-			ActiveProfile:     activeProfile,
-			AvailableProfiles: availableProfiles,
-			VizctlVersion:     ver,
-			Tokens:            tok,
-			Palette:           pal,
-			Chart:             ch,
-		}
-		return map[string]any{
-			"content":           []map[string]any{{"type": "text", "text": fmt.Sprintf("Switched profile to %s", activeProfile)}},
-			"structuredContent": payload,
-		}
+		p := base("", true)
+		p.Palette = validatePalette(map[string]any{}, tok)
+		p.Chart = renderDefaultChart()
+		return toolResult(fmt.Sprintf("Switched profile to %s", activeProfile), p)
 
 	case "open_vizctl":
-		pal := validatePalette(args, tok)
-		chartArgs := map[string]any{"profile": activeProfile}
-		if spec, ok := args["spec"].(string); ok && strings.TrimSpace(spec) != "" {
-			chartArgs["spec"] = spec
-		}
-		ch := renderChart(chartArgs)
-		payload := labPayload{
-			ActiveTab:         "palette",
-			ActiveProfile:     activeProfile,
-			AvailableProfiles: availableProfiles,
-			VizctlVersion:     ver,
-			Tokens:            tok,
-			Palette:           pal,
-			Chart:             ch,
-		}
-		return map[string]any{
-			"content":           []map[string]any{{"type": "text", "text": "vizctl UI opened.\n" + pal.Summary}},
-			"structuredContent": payload,
-		}
+		p := base("palette", true)
+		p.Palette = validatePalette(args, tok)
+		p.Chart = renderDefaultChart()
+		return toolResult("vizctl UI opened.\n"+p.Palette.Summary, p)
 
 	default:
 		return map[string]any{

@@ -4,7 +4,7 @@ The Agent preserves the project's notation and applies consistent semantics acro
 
 ## Elements (architectural ontology)
 
-Shape and class encode **what an element is** (its architectural ontology). Never flatten actors, data stores, queues, or boundaries into uniform generic rectangles just to highlight a change.
+Shape and class encode **what an element is** (its architectural ontology). Never flatten actors, data stores, queues, or boundaries into uniform generic rectangles to highlight a change.
 
 | Concept | Meaning | Optional D2 class name |
 |---|---|---|

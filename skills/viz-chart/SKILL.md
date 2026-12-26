@@ -10,7 +10,11 @@ a single visual system: active token profile, color-vision-deficiency
 (CVD)-validated palette, and canon rules checked with `vizctl` before rendering.
 
 Write all chart titles, labels, subtitles, and captions in the language of the
-user's request.
+user's request. Note that `vizctl render-chart` unconditionally injects PT-BR
+numeric and time locales (decimal comma, thousands dot, `R$` from `$,.2f`,
+lowercase abbreviated months) with no flag to switch locales, so even an
+English spec (including the minimal template below) renders PT-BR month and
+decimal formatting.
 
 ## When not to use a chart
 
@@ -61,10 +65,10 @@ Save as `name.vl.json` alongside the data. Authoring rules:
 - Declarative `title.text` with a verb stating the finding [Knaflic ch. 1 and
   7]. `title.subtitle` with what is being measured, source, and date.
 - Put the unit in the quantitative axis title using tokens recognized by
-  `speclint.go` (`ms`, `s`, `min`, `h`, `dia`, `dias`, `meses`, `un`),
-  substrings (`%`, `R$`, `(`, `/`), or an `axis.format` that already formats
-  the value [Few ch. 12]. For `mil` (thousands), wrap it in parentheses (e.g.,
-  `(mil)`) so it does not trigger `L5`.
+  `vizctl lint-chart` (`ms`, `s`, `min`, `h`, `dia`, `dias`, `meses`, `un`),
+  substrings (`%`, case-sensitive `R$`, `(`, `/`), or an `axis.format` that
+  already formats the value [Few ch. 12]. For `mil` (thousands), wrap it in
+  parentheses (e.g., `(mil)`) so it does not trigger `L5`.
 - ISO dates in CSV: declare `"format": {"parse": {"field": "date:'%Y-%m-%d'"}}`
   in `data`; otherwise Vega parses dates as UTC and month labels shift back one
   day in UTC-3.
@@ -89,7 +93,8 @@ Save as `name.vl.json` alongside the data. Authoring rules:
 > `"date:'%Y-%m-%d'"` for ISO dates in CSV to avoid the UTC-3 off-by-one-day
 > shift.
 
-Minimal template:
+Minimal template (English text; note that `vizctl render-chart` still formats
+months and numbers in PT-BR):
 
 ```json
 {
@@ -116,16 +121,25 @@ lint automatically in-process by default):
 vizctl lint-chart name.vl.json [--format text|json]
 ```
 
-Rules summary: `L1` declarative title; `L2` no dual y-axis; `L3` bar and area
-start at zero; `L4` nominal color up to 6 values and no `scheme` outside the
-theme; `L5` unit on axis (warning / `"aviso"`); `L6` pie up to 3 slices; `L7`
-legend with multiple series (warning); `L8` quantitative color without `scheme`;
-`L9` relative `data.url` (warning); `L10` currency unit from `subtitle` missing
-from axes, formats, or `text` layer (warning); `L11` scatter with
-trend/correlation title missing regression line or outlier labels (warning);
-`L12` multi-series nominal line or `arc` missing a `text` layer for direct
-labels (warning). Each rule and its citation are in `references/regras.md`. Fix
-the spec, never the lint.
+Rules summary (`vizctl lint-chart` prints PT-BR tags `[AVISO]`, `[FALHA]`, and
+`OK` / `FALHA: N regra(s) violada(s)`): `L1` declarative title (checks only
+that the title is non-empty, not equal to an encoding field name, and at least
+2 words — does not check for a verb); `L2` no dual y-axis; `L3` bar and area
+start at zero; `L4` nominal color up to 6 values, rejects 16 hardcoded
+`scale.scheme` names (`rainbow`, `sinebow`, `turbo`, `spectral`, `category10`,
+`category20`, `tableau10`, `tableau20`, `accent`, `dark2`, `paired`, `pastel1`,
+`pastel2`, `set1`, `set2`, `set3`, including object-form `{"name": "..."}`),
+and warns on array-form inline `scale.range`; `L5` unit on axis (warning only;
+skipped when the `axis.format` key is present; case-sensitive `R$`); `L6` pie up
+to 3 slices; `L7` legend hidden with multiple series (warning only); `L8`
+quantitative color with explicit `scheme`; `L9` top-level relative `data.url`
+(warning only; nested `layer`/`concat`/`spec` URLs are embedded by
+`render-chart` without an `L9` warning); `L10` currency unit from `subtitle`
+(`R$ mi`, `R$`, `US$`, `BRL`) missing from axes, formats, or `text` layer
+(warning); `L11` scatter with PT-BR-only trend/correlation keywords in title
+missing regression line or outlier labels (warning); `L12` multi-series nominal
+line or `arc` missing a `text` layer for direct labels (warning). Each rule and
+its citation are in `references/regras.md`. Fix the spec, never the lint.
 
 ### 6. Render
 
@@ -141,25 +155,32 @@ vizctl render-chart name.vl.json -o name.png --scale 2 --dark
 `vizctl render-chart` (alias: `render`) accepts repeatable `-o`/`--out` flags to
 generate multiple `.svg` and `.png` targets in a single pure-Go pass (no Chrome
 and no JavaScript, via embedded `vego`) and runs **`lint-chart` (`L1`..`L12`) and
-`leak-check` in-process by default** (aborting with `exit 1` before rendering on
-any `L1`..`L8` failure or any leak in the spec or SVGs; `--no-lint` and
+`leak-check` in-process by default** (aborting with `exit 1` on any `L1`..`L8`
+failure or any leak in the spec, local embedded data files, or generated `.svg`
+outputs — rendered `.png` binaries are **not** scanned; exits `2` if `--deny-list`
+matches an output path or lies inside a scanned path; `--no-lint` and
 `--no-leak-check` disable them when needed, and `--deny-list FILE` /
-`--allow-host HOST` are forwarded to `leak-check`). The binary embeds the
-offline pure-Go Vega-Lite v5 engine (`vego`): merges the embedded `theme.json`
-under the spec's `config` (the spec wins), embeds local `data.url` files (`.csv`
-or `.json`), loads fonts from `~/Library/Fonts` on macOS (falling back to the
-embedded Go Font Family on Linux/CI with no tofu), and injects PT-BR numeric and
-time locales with no external dependencies. `--dark` switches the surface to
-`#0F172A` by default and text to light tones (`theme-dark.json` can override;
-`--no-theme` disables the default theme and `--theme FILE` applies a custom
-JSON file).
+`--allow-host HOST` are forwarded to `leak-check`). Outputs are staged to
+temporary files and committed atomically only after `leak-check` passes. The
+binary embeds the offline pure-Go Vega-Lite v5 engine (`vego`): merges the
+embedded `default_theme.json` (or user `~/.config/vizctl/theme.json`,
+`$VIZCTL_THEME_FILE`, or `--profile NAME` under
+`~/.config/vizctl/profiles/<NAME>/`, where `'default'` selects the neutral
+profile) under the spec's `config` (the spec wins); embeds local `data.url`
+files (`.csv` parsed as CSV; any other extension parsed as JSON) and scans them
+with `leak-check` before rendering; scans only `~/Library/Fonts` for external
+fonts (Linux font directories are ignored, falling back to the embedded Go Font
+Family with no missing-glyph (`.notdef`) boxes); and unconditionally injects
+PT-BR numeric and time locales with no external dependencies. `--dark` switches
+the surface to `#0F172A` by default and text to light tones using embedded
+`default_theme_dark.json` (overridable by `theme-dark.json`; `--no-theme`
+disables the default theme and `--theme FILE` applies a custom JSON file).
 
-`vizctl` replaces all local scripts in this skill. Theme profiles and optional
-stylesheets (for example, a `.mplstyle` for matplotlib or plotnine) belong to
-the org profile or user configuration outside this repository; in
-matplotlib/plotnine, set the color cycle to `CATEGORICAL` and save at 200 dpi
-(`ax.bar` and `ax.plot` have separate cycles in matplotlib, so pass `color=`
-when mixing marks).
+Theme profiles and optional stylesheets (for example, a `.mplstyle` for
+matplotlib or plotnine) belong to the org profile or user configuration
+outside this repository; in matplotlib/plotnine, set the color cycle to
+`CATEGORICAL` and save at 200 dpi (`ax.bar` and `ax.plot` have separate cycles
+in matplotlib, so pass `color=` when mixing marks).
 
 ### 7. Inspect the output
 
@@ -193,15 +214,19 @@ and return to step 5.
 |---|---|---|
 | Google Docs / Slides | 2x PNG, white background | image in markdown or slide |
 | Obsidian / GitLab markdown | SVG alongside the note, `![alt](./name.svg)`; keep `.vl.json` next to it | GitLab and Obsidian render SVG |
-| HTML artifact | Vega-Embed via cdnjs (pinned versions; requires network, unlike `vizctl` offline rendering) with inline `theme.json`, or inline SVG | respect `prefers-color-scheme` using `SURFACE["dark"]` |
+| HTML artifact | Vega-Embed via cdnjs (pinned versions; requires network, unlike `vizctl` offline rendering) with inline `theme.json`, or inline SVG | respect `prefers-color-scheme` using `#0F172A` |
+| Slack | 2x PNG, white background, 800 px wide | keep axis fonts >= 11 pt at 1x size |
 
 Details in `references/destinos.md`.
 
 ## Palette
 
-Single source of truth (SSOT) in `internal/tokens/default_tokens.json`
-(inspectable with `vizctl tokens`); `~/.config/vizctl/theme.json` (and any
-optional user-profile `.mplstyle`) mirror the same hex values.
+Neutral defaults are embedded in `vizctl` (inspectable with
+`vizctl tokens --format json`); `~/.config/vizctl/theme.json` (and any optional
+user-profile `.mplstyle`) mirror the same hex values, except for a known
+ordinal ramp divergence (see `references/paleta.md`: embedded
+`default_tokens.json`, `default_theme.json`, and `default_theme_dark.json`
+currently fail `--ordinal` `Delta L adjacente`).
 
 | Role | Hexes |
 |---|---|
@@ -212,8 +237,8 @@ optional user-profile `.mplstyle`) mirror the same hex values.
 | STATE | `#166534 #854D0E #991B1B`, never used as a data series |
 | SURFACE | `#FFFFFF` / `#0F172A` |
 
-If you change a hex value in `internal/tokens/default_tokens.json` (or
-`~/.config/vizctl/tokens.json`), run:
+If you change a hex value in `~/.config/vizctl/tokens.json` (or, for `vizctl`
+maintainers, the embedded `default_tokens.json`), run (output is PT-BR):
 
 ```bash
 vizctl validate-palette "#hex,#hex,..." --mode light [--format text|json]
@@ -222,22 +247,22 @@ vizctl validate-palette "#hex,#hex,..." --ordinal [--format text|json]
 ```
 
 until exit 0 in both modes, replicate the values into
-`~/.config/vizctl/theme.json` (and `vizctl`'s embedded asset) and any
-user-profile stylesheets, and paste the reports into `references/paleta.md`.
-Ramps use `--ordinal`; scatter plots, bubble charts, and maps require
-`--pairs all` and are restricted to the first 3 slots (`--tritan` adds
-tritanopia simulation).
+`~/.config/vizctl/theme.json` and any user-profile stylesheets. (`vizctl`
+maintainers also update the embedded theme assets and paste the reports into
+`references/paleta.md`.) Ramps use `--ordinal`; scatter plots, bubble charts,
+and maps require `--pairs all` and are restricted to the first 3 slots
+(`--tritan` adds tritanopia simulation).
 
 ## Fonts
 
-The embedded theme (`internal/chartrender/assets/default_theme.json`) uses the
-system sans stack
+The embedded `default_theme.json` uses the system sans stack
 (`-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif`),
-falling back to the embedded Go Font Family on Linux/CI. Only when a custom
-`theme.json` requests `Outfit` and it is missing from `~/Library/Fonts` does
-`vizctl render-chart` emit a warning (`MissingOutfitWarning`) and fall back to
-the embedded Go Font Family; in SVGs, `font-family` depends on the fonts
-installed for whoever opens the file.
+falling back to the embedded Go Font Family on Linux/CI (Linux font directories
+are not scanned). Only when a custom user `theme.json` requests `Outfit` and it
+is missing from `~/Library/Fonts` does `vizctl render-chart` emit
+`"aviso: Outfit não encontrada em ~/Library/Fonts; o render cai para Helvetica/Arial"`
+and fall back to the embedded Go Font Family; in SVGs, `font-family` depends on
+the fonts installed for whoever opens the file.
 
 ## References
 

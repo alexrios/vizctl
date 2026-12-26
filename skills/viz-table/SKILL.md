@@ -22,7 +22,7 @@ Markdown is the default. Use HTML only when the destination is an artifact.
 
 | Destination | Format | How |
 |---|---|---|
-| Google Docs / Slides | Markdown | exporter applies the active token profile in the post-pass |
+| Google Docs / Slides | Markdown | external exporter (outside `vizctl`) applies the active token profile in a post-pass |
 | Obsidian / GitLab | Markdown | render `---:` natively |
 | HTML Artifact | `<table class="viz">` with CSS from `references/html-css.md` | `class="num"` on every numeric `<td>`; dark mode via `prefers-color-scheme` |
 
@@ -42,7 +42,7 @@ Ask for the destination when it is not obvious from context (open file, explicit
    vizctl lint-table table.md --max-cols 9 --locale en --format json
    ```
 
-   The linter detects Markdown or HTML from content, prints `OK Tx` or `FALHA Tx: motivo [fonte]` (or JSON with `--format json`), and exits 1 on any failure. Fix the table, never the linter. Relax `--max-cols` only when the reader explicitly asked for a wide table and understands the tradeoff.
+   The linter switches to HTML mode whenever the lowercased file content contains the substring `<table` (even inside prose or code), returning exit `2` if no valid table rows are found; otherwise it runs Markdown mode and skips CommonMark §4.5 fenced code blocks (up to 3 leading spaces, no leading tabs). It prints PT-BR output `OK Tx` or `FALHA Tx: motivo [fonte]` (or JSON with `--format json`), and exits `1` on any failure. Fix the table, never the linter. Relax `--max-cols` only when the reader explicitly asked for a wide table and understands the tradeoff.
 
 ### Localization note (PT-BR)
 
@@ -76,7 +76,7 @@ Tabela 1. Latência por serviço, produção, agosto de 2026.
 Fonte: Datadog APM, corte em 31/08/2026. Percentis não são aditivos nem ponderáveis por média; `n/a` indica ausência de percentil global medido.
 ```
 
-Typical lint failures: `T1` numeric column using `---` instead of `---:`; `T2` header missing unit; `T3` more than 7 columns; `T4` `385` and `610,2` in the same column; `T5` empty cell; `T8` `385.0` in a PT-BR (`--locale pt`) document; `T13` aggregated percentile in a Total row; `T14` Total row sum diverging from preceding rows.
+Typical lint failures: `T1` (Markdown only) numeric column using `---` instead of `---:`; `T2` header and caption missing unit; `T3` more than 7 columns; `T4` `385` and `610,2` in the same column; `T5` empty cell; `T7` em-dash or en-dash (in HTML, scanned across the full unescaped file including prose, comments, and `<style>`/`<script>`); `T8` `385.0` in a PT-BR (`--locale pt`) document; `T13` aggregated percentile in a Total row; `T14` Total row sum diverging from preceding rows.
 
 ## Comparison matrix (text cells)
 
@@ -85,16 +85,16 @@ When a table compares options against criteria (tool A vs. B, "tabela comparativ
 - Criteria in rows, options in columns; the first column is the text criterion.
 - Cell holds a short word or phrase (`"yes"`, `"no"`, `"partial: read-only"`), never emojis, checkmarks, or dashes [Few ch. 9]. Missing information is `n/d`.
 - Include a "Decision" or "Recommendation" column only if the table itself supports the decision; otherwise put the decision in prose and let the table prove it.
-- The linter still runs and checks `T3`, `T5`, and `T7`; alignment and precision are skipped because there are no numeric columns.
+- The linter still runs and checks `T3`, `T5`, and `T7` (plus `T6`/`T13` if a Total row appears). When no column is detected as numeric, `T1`, `T2`, `T4`, `T8`, `T11`, and `T14` pass vacuously.
 
 ## Tokens
 
-`vizctl tokens --scope table` reads `$XDG_CONFIG_HOME/vizctl/tokens.json` or `~/.config/vizctl/tokens.json` (or `$VIZCTL_TOKENS_FILE` / `--profile`), falling back to the neutral profile embedded in `vizctl` (`internal/tokens/default_tokens.json`). Dark-mode values come from `table_dark` in the active profile.
+`vizctl tokens --scope table` reads `$XDG_CONFIG_HOME/vizctl/tokens.json` or `~/.config/vizctl/tokens.json` (or `$VIZCTL_TOKENS_FILE` / `--profile`), falling back to the neutral profile embedded in `vizctl` (inspectable via `vizctl tokens`). Dark-mode values come from `table_dark` in the active profile.
 
 ## References
 
 - `references/regras.md`: rules `A1` to `F3` with source and `lint: Tx` or `manual`.
 - `references/html-css.md`: `<table class="viz">` snippet with light and dark CSS.
 - `references/bibliografia.md`: sources and what each contributed.
-- `vizctl lint-table`: `T1` to `T8` and `T13` to `T14` for Markdown and HTML; `T9` to `T12` for HTML only.
+- `vizctl lint-table`: `T1` for Markdown only; `T2` to `T8` and `T13` to `T14` for Markdown and HTML; `T9` to `T12` for HTML only. Output is PT-BR (`OK Tx` / `FALHA Tx`).
 - `vizctl tokens --scope table`: table tokens from the active profile (`~/.config/vizctl/tokens.json` or neutral default).

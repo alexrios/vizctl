@@ -380,7 +380,23 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	if !opts.noLeakCheck && len(svgOutputs) > 0 {
+	if !opts.noLeakCheck {
+		if len(svgOutputs) == 0 {
+			if cachedSVG == nil {
+				cachedSVG, err = renderSVGBytes(ctx, absInput, diagram, baseRenderOpts, opts)
+				if err != nil {
+					fmt.Fprintf(stderr, "render-d2: %v\n", formatD2Error(ctx, err, absInput, opts.timeoutMS))
+					return 1
+				}
+			}
+			tmpSVG, cleanup, err := fileutil.StageFile(filepath.Join(os.TempDir(), "vizctl-d2-scan.svg"), cachedSVG)
+			if err != nil {
+				fmt.Fprintf(stderr, "render-d2: %v\n", err)
+				return 1
+			}
+			defer cleanup()
+			svgOutputs = append(svgOutputs, tmpSVG)
+		}
 		if code := runInProcessLeakCheck(svgOutputs, opts, stdout, stderr); code != 0 {
 			return code
 		}

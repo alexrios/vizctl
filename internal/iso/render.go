@@ -326,7 +326,7 @@ func RenderHTML(spec *Spec, opts RenderOptions) ([]byte, *VectorCanvas, error) {
 func Run(args []string, stdout, stderr io.Writer) int {
 	var inputPath, outputPath, previewPath, denyList, profile string
 	var allowHosts []string
-	var embedMode, strict, skipLint, skipLeak bool
+	var embedMode, strict, skipLint, skipLeak, hasDeny bool
 	stepIdx := 0
 
 	sc := cli.NewScanner(args)
@@ -362,7 +362,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 				return 2
 			}
 		case "--embed":
-			embedMode = true
+			b, err := sc.Bool()
+			if err != nil {
+				_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
+				return 2
+			}
+			embedMode = b
 		case "--preview-1x":
 			v, err := sc.Value()
 			if err != nil {
@@ -383,18 +388,34 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			}
 			stepIdx = v
 		case "--strict":
-			strict = true
+			b, err := sc.Bool()
+			if err != nil {
+				_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
+				return 2
+			}
+			strict = b
 		case "--skip-lint", "--no-lint":
-			skipLint = true
+			b, err := sc.Bool()
+			if err != nil {
+				_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
+				return 2
+			}
+			skipLint = b
 		case "--skip-leak-check", "--no-leak-check":
-			skipLeak = true
+			b, err := sc.Bool()
+			if err != nil {
+				_, _ = fmt.Fprintf(stderr, "vizctl render-iso: %v\n", err)
+				return 2
+			}
+			skipLeak = b
 		case "--deny-list":
-			v, err := sc.Value()
+			v, err := sc.NonEmptyValue()
 			if err != nil {
 				_, _ = fmt.Fprintln(stderr, "vizctl render-iso: --deny-list requires a file path")
 				return 2
 			}
 			denyList = v
+			hasDeny = true
 		case "--allow-host":
 			v, err := sc.Value()
 			if err != nil {
@@ -460,9 +481,16 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	defer cleanup()
 
+	if !skipLeak && hasDeny {
+		if err := guardIsoDenyList(denyList, outputPath, previewPath); err != nil {
+			_, _ = fmt.Fprintf(stderr, "leak_check: error: %v\n", err)
+			return 2
+		}
+	}
+
 	if !skipLeak {
 		leakArgs := []string{inputPath, tmpPath}
-		if denyList != "" {
+		if hasDeny {
 			leakArgs = append(leakArgs, "--deny-list", denyList)
 		}
 		for _, h := range allowHosts {
@@ -512,4 +540,41 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stdout, "rendered %s (%d bytes)\n", outputPath, len(htmlBytes))
 	}
 	return 0
+}
+
+func guardIsoDenyList(denyPath string, targets ...string) error {
+	denyAbs, err := filepath.Abs(denyPath)
+	if err != nil {
+		return err
+	}
+	denyReal := filepath.Clean(denyAbs)
+	if resolved, err := filepath.EvalSymlinks(denyAbs); err == nil {
+		denyReal = filepath.Clean(resolved)
+	}
+	denyInfo, denyStatErr := os.Stat(denyPath)
+	for _, target := range targets {
+		if target == "" {
+			continue
+		}
+		tAbs, err := filepath.Abs(target)
+		if err != nil {
+			continue
+		}
+		if filepath.Clean(tAbs) == filepath.Clean(denyAbs) {
+			return fmt.Errorf("deny-list '%s' matches output path '%s'; keep the deny-list outside output paths", denyPath, target)
+		}
+		tReal := filepath.Clean(tAbs)
+		if resolved, err := filepath.EvalSymlinks(tAbs); err == nil {
+			tReal = filepath.Clean(resolved)
+		}
+		if tReal == denyReal {
+			return fmt.Errorf("deny-list '%s' matches output path '%s'; keep the deny-list outside output paths", denyPath, target)
+		}
+		if denyStatErr == nil {
+			if tInfo, err := os.Stat(target); err == nil && os.SameFile(denyInfo, tInfo) {
+				return fmt.Errorf("deny-list '%s' matches output path '%s'; keep the deny-list outside output paths", denyPath, target)
+			}
+		}
+	}
+	return nil
 }

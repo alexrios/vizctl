@@ -989,15 +989,30 @@ func scanFile(path string, denyRules []denyRule, allowHosts map[string]bool) ([]
 		}
 	}
 
-	// Pass 1: Line-by-line scan without allocating a full []string slice.
+	// Pass 1: Line-by-line scan splitting on \r\n, \n, and bare \r without allocating a []string slice.
 	lineIdx := 0
-	for line := range strings.SplitSeq(content, "\n") {
-		line = strings.TrimSuffix(line, "\r")
+	for start := 0; start <= len(content); {
+		if start == len(content) && lineIdx > 0 {
+			break
+		}
+		end := start
+		for end < len(content) && content[end] != '\n' && content[end] != '\r' {
+			end++
+		}
+		line := content[start:end]
 		lineIdx++
 		record(
 			scanTextUnit(line, path, strconv.Itoa(lineIdx), denyRules, allowHosts),
 			false,
 		)
+		if end >= len(content) {
+			break
+		}
+		if content[end] == '\r' && end+1 < len(content) && content[end+1] == '\n' {
+			start = end + 2
+		} else {
+			start = end + 1
+		}
 	}
 
 	// Pass 2: Structured / split-token reconstruction for XML/SVG/HTML and Excalidraw/JSON.

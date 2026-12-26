@@ -25,4 +25,10 @@ func TestSemioticsUTF8BoundariesAndCrossedDiagonals(t *testing.T) {
 	if !areCrossedDiagonals(a, c) {
 		t.Fatalf("intersecting diagonals not detected as crossed")
 	}
+	// Two-stroke checkmark sharing an endpoint must NOT be classified as a fault cross (✗).
+	v1 := godraw.Element{X: 10, Y: 20, Points: []godraw.Point{{0, 0}, {4, 6}}}
+	v2 := godraw.Element{X: 14, Y: 26, Points: []godraw.Point{{0, 0}, {8, -10}}}
+	if areCrossedDiagonals(v1, v2) {
+		t.Fatalf("two-stroke checkmark misclassified as crossed diagonals")
+	}
 }

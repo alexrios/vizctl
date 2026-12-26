@@ -304,7 +304,12 @@ func RunLint(args []string, stdout, stderr io.Writer) int {
 			_, _ = io.WriteString(stdout, lintUsageText)
 			return 0
 		case "--strict":
-			strict = true
+			b, err := sc.Bool()
+			if err != nil {
+				_, _ = fmt.Fprintf(stderr, "vizctl lint-iso: %v\n", err)
+				return 2
+			}
+			strict = b
 		case "--format":
 			v, err := sc.Value()
 			if err != nil {

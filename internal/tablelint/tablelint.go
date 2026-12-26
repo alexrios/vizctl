@@ -32,7 +32,7 @@ var (
 	errHelp = errors.New("help requested")
 
 	// Optional suffix unit is allowed because T2 pushes units to the header; accepts R$, sign, and thousands separators.
-	numRe              = regexp.MustCompile(`^(R\$ ?)?[+-]?\d{1,3}([.,]\d{3})*([.,]\d+)?( ?(%|ms|s|min|h|d|dias|k|M|MB|GB|x))?$`)
+	numRe              = regexp.MustCompile(`^(R\$ ?)?[+-]?\d{1,3}([.,]\d{3})*([.,]\d+)?( ?((?i:%|ms|s|min|h|d|dias|k|kb|kib|m|mb|mib|b|bn|g|gb|gib|t|tb|tib|x)))?$`)
 	lastSepRe          = regexp.MustCompile(`([.,])(\d+)$`)
 	wrongPtRe          = regexp.MustCompile(`\.(\d{1,2}|\d{4,})$`)
 	wrongEnRe          = regexp.MustCompile(`,(\d{1,2}|\d{4,})$`)

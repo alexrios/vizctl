@@ -1270,13 +1270,19 @@ func renderChart(args map[string]any) *chartResult {
 	_, dErr, dCode := runInProcess(chartrender.Run, darkArgs...)
 	if lCode != 0 || dCode != 0 {
 		renderErr := strings.TrimSpace(lErr + " " + dErr)
-		redacted := spec
 		if strings.Contains(renderErr, "leak_check") {
-			redacted = ""
+			return &chartResult{
+				Title:       "Blocked by leak-check",
+				SpecJSON:    "",
+				LintOK:      lintOK,
+				LintRaw:     "",
+				LintItems:   []lintItem{},
+				RenderError: renderErr,
+			}
 		}
 		return &chartResult{
 			Title:       "Render error",
-			SpecJSON:    redacted,
+			SpecJSON:    spec,
 			LintOK:      lintOK,
 			LintRaw:     lintRaw,
 			LintItems:   items,
@@ -1313,12 +1319,14 @@ func renderChart(args map[string]any) *chartResult {
 func renderExcalidraw(args map[string]any) *excalidrawResult {
 	sceneJSON := demoExcalidrawScene
 	fallbackTitle := "Excalidraw diagram"
+	fromFile := false
 	if s, ok := args["scene"].(string); ok && strings.TrimSpace(s) != "" {
 		trimmed := strings.TrimSpace(s)
 		if !strings.HasPrefix(trimmed, "{") {
 			if b, err := os.ReadFile(trimmed); err == nil {
 				sceneJSON = string(b)
 				fallbackTitle = filepath.Base(trimmed)
+				fromFile = true
 			} else {
 				sceneJSON = s
 			}
@@ -1370,13 +1378,24 @@ func renderExcalidraw(args map[string]any) *excalidrawResult {
 	rOut, rErr, rCode := runInProcess(excalidraw.Run, scenePath, "-o", svgPath, "--no-lint")
 	if rCode != 0 {
 		renderErr := cmp.Or(strings.TrimSpace(rErr), strings.TrimSpace(rOut), "render-excalidraw failed")
-		redacted := sceneJSON
 		if strings.Contains(renderErr, "leak_check") {
-			redacted = ""
+			return &excalidrawResult{
+				Title:       "Blocked by leak-check",
+				SceneJSON:   "",
+				Strict:      strict,
+				LintOK:      lintOK,
+				LintRaw:     "",
+				LintItems:   []lintItem{},
+				RenderError: renderErr,
+			}
+		}
+		outScene := sceneJSON
+		if fromFile {
+			outScene = ""
 		}
 		return &excalidrawResult{
 			Title:       title,
-			SceneJSON:   redacted,
+			SceneJSON:   outScene,
 			Strict:      strict,
 			LintOK:      lintOK,
 			LintRaw:     lintRaw,
@@ -1479,13 +1498,21 @@ func renderD2(args map[string]any) *d2Result {
 	rOut, rErr, rCode := runInProcess(d2render.Run, renderArgs...)
 	if rCode != 0 {
 		renderErr := cmp.Or(strings.TrimSpace(rErr), strings.TrimSpace(rOut), "render-d2 failed")
-		redacted := source
 		if strings.Contains(renderErr, "leak_check") {
-			redacted = ""
+			return &d2Result{
+				Title:       "Blocked by leak-check",
+				Source:      "",
+				Layout:      layout,
+				Sketch:      sketch,
+				LintOK:      lintOK,
+				LintRaw:     "",
+				LintItems:   []lintItem{},
+				RenderError: renderErr,
+			}
 		}
 		return &d2Result{
 			Title:       title,
-			Source:      redacted,
+			Source:      source,
 			Layout:      layout,
 			Sketch:      sketch,
 			LintOK:      lintOK,
@@ -1561,6 +1588,7 @@ const demoIsoSpec = `{
 
 func renderIso(args map[string]any) *isoResult {
 	specJSON := demoIsoSpec
+	fromFile := false
 	if s, ok := args["spec"].(string); ok && strings.TrimSpace(s) != "" {
 		trimmed := strings.TrimSpace(s)
 		if !strings.HasPrefix(trimmed, "{") && !strings.Contains(trimmed, "\n") {
@@ -1569,12 +1597,13 @@ func renderIso(args map[string]any) *isoResult {
 				if err != nil {
 					return &isoResult{
 						Title:       "2.5D Iso diagram",
-						SpecJSON:    trimmed,
+						SpecJSON:    "",
 						LintItems:   []lintItem{},
 						RenderError: fmt.Sprintf("read spec file %q: %v", trimmed, err),
 					}
 				}
 				specJSON = string(b)
+				fromFile = true
 			} else {
 				specJSON = s
 			}
@@ -1585,9 +1614,13 @@ func renderIso(args map[string]any) *isoResult {
 
 	spec, err := iso.ParseSpec([]byte(specJSON))
 	if err != nil {
+		outSpec := specJSON
+		if fromFile {
+			outSpec = ""
+		}
 		return &isoResult{
 			Title:       "2.5D Iso diagram",
-			SpecJSON:    specJSON,
+			SpecJSON:    outSpec,
 			LintItems:   []lintItem{},
 			RenderError: err.Error(),
 		}
@@ -1595,8 +1628,8 @@ func renderIso(args map[string]any) *isoResult {
 
 	if tmpDir, err := os.MkdirTemp("", "vizctl-mcp-iso-*"); err != nil {
 		return &isoResult{
-			Title:       cmp.Or(spec.Title, "2.5D Iso diagram"),
-			SpecJSON:    specJSON,
+			Title:       "Blocked by leak-check",
+			SpecJSON:    "",
 			LintItems:   []lintItem{},
 			RenderError: fmt.Sprintf("leak-check temp dir: %v", err),
 		}
@@ -1605,8 +1638,8 @@ func renderIso(args map[string]any) *isoResult {
 		specPath := filepath.Join(tmpDir, "spec.iso.json")
 		if err := os.WriteFile(specPath, []byte(specJSON), 0o600); err != nil {
 			return &isoResult{
-				Title:       cmp.Or(spec.Title, "2.5D Iso diagram"),
-				SpecJSON:    specJSON,
+				Title:       "Blocked by leak-check",
+				SpecJSON:    "",
 				LintItems:   []lintItem{},
 				RenderError: fmt.Sprintf("leak-check stage spec: %v", err),
 			}
@@ -1615,7 +1648,7 @@ func renderIso(args map[string]any) *isoResult {
 		if lcCode != 0 {
 			msg := cmp.Or(strings.TrimSpace(lcErr), strings.TrimSpace(lcOut), "leak-check blocked preview")
 			return &isoResult{
-				Title:       cmp.Or(spec.Title, "2.5D Iso diagram"),
+				Title:       "Blocked by leak-check",
 				SpecJSON:    "",
 				LintItems:   []lintItem{},
 				RenderError: "leak-check failed: " + msg,
@@ -1677,28 +1710,41 @@ func renderIso(args map[string]any) *isoResult {
 		svg = steps[0].SVG
 	}
 
-	// Post-render leak-check across every rendered Iso SVG so SVG-assembled strings cannot bypass spec scan.
+	// Post-render leak-check across every rendered Iso SVG (fail-closed on any staging error).
 	if len(steps) > 0 {
-		if tmpDir, err := os.MkdirTemp("", "vizctl-mcp-iso-svg-*"); err == nil {
-			defer func() { _ = os.RemoveAll(tmpDir) }()
-			svgPaths := make([]string, 0, len(steps))
-			for i, st := range steps {
-				p := filepath.Join(tmpDir, fmt.Sprintf("step-%d.svg", i))
-				if err := os.WriteFile(p, []byte(st.SVG), 0o600); err == nil {
-					svgPaths = append(svgPaths, p)
+		tmpDir, err := os.MkdirTemp("", "vizctl-mcp-iso-svg-*")
+		if err != nil {
+			return &isoResult{
+				Title:       "Blocked by leak-check",
+				SpecJSON:    "",
+				LintItems:   []lintItem{},
+				LintOK:      lintOK,
+				RenderError: fmt.Sprintf("leak-check temp dir: %v", err),
+			}
+		}
+		defer func() { _ = os.RemoveAll(tmpDir) }()
+		svgPaths := make([]string, 0, len(steps))
+		for i, st := range steps {
+			p := filepath.Join(tmpDir, fmt.Sprintf("step-%d.svg", i))
+			if err := os.WriteFile(p, []byte(st.SVG), 0o600); err != nil {
+				return &isoResult{
+					Title:       "Blocked by leak-check",
+					SpecJSON:    "",
+					LintItems:   []lintItem{},
+					LintOK:      lintOK,
+					RenderError: fmt.Sprintf("leak-check stage svg: %v", err),
 				}
 			}
-			if len(svgPaths) > 0 {
-				if lcOut, lcErr, lcCode := runInProcess(leakcheck.Run, svgPaths...); lcCode != 0 {
-					msg := cmp.Or(strings.TrimSpace(lcErr), strings.TrimSpace(lcOut), "leak-check blocked preview")
-					return &isoResult{
-						Title:       title,
-						SpecJSON:    "",
-						LintItems:   items,
-						LintOK:      lintOK,
-						RenderError: "leak-check failed: " + msg,
-					}
-				}
+			svgPaths = append(svgPaths, p)
+		}
+		if lcOut, lcErr, lcCode := runInProcess(leakcheck.Run, svgPaths...); lcCode != 0 {
+			msg := cmp.Or(strings.TrimSpace(lcErr), strings.TrimSpace(lcOut), "leak-check blocked preview")
+			return &isoResult{
+				Title:       "Blocked by leak-check",
+				SpecJSON:    "",
+				LintItems:   []lintItem{},
+				LintOK:      lintOK,
+				RenderError: "leak-check failed: " + msg,
 			}
 		}
 	}

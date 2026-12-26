@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"testing/quick"
 )
@@ -53,6 +54,36 @@ func TestLeakCheckBypassesFixed(t *testing.T) {
 			content: `<svg><text x="1" y="1e20">hello</text><text x="2" y="1e20">world</text></svg>`,
 			wantHit: false,
 		},
+		{
+			name:    "html entity encoded link and aria-label",
+			ext:     ".html",
+			content: `<html><body><a href="htt&#112;s://evil.example.com/x">ok</a></body></html>`,
+			wantHit: true,
+		},
+		{
+			name:    "html entity encoded input value secret",
+			ext:     ".html",
+			content: `<html><body><input value="ghp_&#49;234567890abcdefghijklmnopqrstuv"></body></html>`,
+			wantHit: true,
+		},
+		{
+			name:    "malformed fallback svg entity encoded aria-label",
+			ext:     ".svg",
+			content: `<svg><text>A & B</text><g aria-label="/home/&#97;lex/secret"/></svg>`,
+			wantHit: true,
+		},
+		{
+			name:    "json unicode escaped secret in detail field",
+			ext:     ".json",
+			content: `{"version":1,"detail":"ghp_\u0031234567890abcdefghijklmnopqrstuv"}`,
+			wantHit: true,
+		},
+		{
+			name:    "json unicode escaped email in title field",
+			ext:     ".json",
+			content: `{"title":"Report alice\u0040corp.com"}`,
+			wantHit: true,
+		},
 	}
 
 	dir := t.TempDir()
@@ -96,6 +127,21 @@ func TestBuildReconstructedStreamsNoOverflow(t *testing.T) {
 		{text: "c", x: &x, y: &inf},
 	}
 	_ = buildReconstructedStreams(items, nil)
+}
+
+func TestBareCRLineSplittingPreservesLineNumbers(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "cr.txt")
+	if err := os.WriteFile(p, []byte("alice@corp.com\ralice@corp.com"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errBuf bytes.Buffer
+	if code := Run([]string{p}, &out, &errBuf); code == 0 {
+		t.Fatalf("expected leak hits on CR-separated file")
+	}
+	s := out.String()
+	if !strings.Contains(s, ":1:") || !strings.Contains(s, ":2:") {
+		t.Fatalf("expected distinct hits on lines 1 and 2, got:\n%s", s)
+	}
 }
 
 func BenchmarkLeakCheckScanFile(b *testing.B) {

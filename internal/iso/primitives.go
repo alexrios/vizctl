@@ -153,37 +153,40 @@ func BuildStepCanvas(step ResolvedStep) *VectorCanvas {
 			const maxGridLines = 128
 			gx0, gx1 := math.Floor(minGX)-1.5, math.Ceil(maxGX)+1.5
 			gy0, gy1 := math.Floor(minGY)-1.5, math.Ceil(maxGY)+1.5
-			stepX := max(1.0, math.Ceil((gx1-gx0)/maxGridLines))
-			stepY := max(1.0, math.Ceil((gy1-gy0)/maxGridLines))
-			for i := 0; i <= maxGridLines; i++ {
-				x := gx0 + float64(i)*stepX
-				if x > gx1+1e-9 {
-					break
+			spanX, spanY := gx1-gx0, gy1-gy0
+			if !math.IsNaN(spanX) && !math.IsInf(spanX, 0) && !math.IsNaN(spanY) && !math.IsInf(spanY, 0) {
+				stepX := max(1.0, math.Ceil(spanX/maxGridLines))
+				stepY := max(1.0, math.Ceil(spanY/maxGridLines))
+				for i := 0; i <= maxGridLines; i++ {
+					x := gx0 + float64(i)*stepX
+					if math.IsNaN(x) || x > gx1+1e-9 {
+						break
+					}
+					vc.Items = append(vc.Items, VectorItem{
+						Kind:     "polyline",
+						Class:    "iso-grid",
+						Points:   []pt{project(x, gy0, 0), project(x, gy1, 0)},
+						Fill:     "none",
+						Stroke:   p.GridStroke,
+						StrokeW:  0.85,
+						StrokeOp: 0.48,
+					})
 				}
-				vc.Items = append(vc.Items, VectorItem{
-					Kind:     "polyline",
-					Class:    "iso-grid",
-					Points:   []pt{project(x, gy0, 0), project(x, gy1, 0)},
-					Fill:     "none",
-					Stroke:   p.GridStroke,
-					StrokeW:  0.85,
-					StrokeOp: 0.48,
-				})
-			}
-			for i := 0; i <= maxGridLines; i++ {
-				y := gy0 + float64(i)*stepY
-				if y > gy1+1e-9 {
-					break
+				for i := 0; i <= maxGridLines; i++ {
+					y := gy0 + float64(i)*stepY
+					if math.IsNaN(y) || y > gy1+1e-9 {
+						break
+					}
+					vc.Items = append(vc.Items, VectorItem{
+						Kind:     "polyline",
+						Class:    "iso-grid",
+						Points:   []pt{project(gx0, y, 0), project(gx1, y, 0)},
+						Fill:     "none",
+						Stroke:   p.GridStroke,
+						StrokeW:  0.85,
+						StrokeOp: 0.48,
+					})
 				}
-				vc.Items = append(vc.Items, VectorItem{
-					Kind:     "polyline",
-					Class:    "iso-grid",
-					Points:   []pt{project(gx0, y, 0), project(gx1, y, 0)},
-					Fill:     "none",
-					Stroke:   p.GridStroke,
-					StrokeW:  0.85,
-					StrokeOp: 0.48,
-				})
 			}
 		}
 	}
@@ -239,9 +242,9 @@ func BuildStepCanvas(step ResolvedStep) *VectorCanvas {
 	// 2. Ground links with soft curved elbows, subtle halo casing, and arrowheads.
 	routed := routeLinks(scene.Links, entityByID)
 	var linkLabels []VectorItem
-	for _, l := range scene.Links {
-		pts, ok := routed[l.ID]
-		if !ok || len(pts) < 2 {
+	for i, l := range scene.Links {
+		pts := routed[i]
+		if len(pts) < 2 {
 			continue
 		}
 		stroke := p.LinkSync

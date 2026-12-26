@@ -785,7 +785,7 @@ func areCrossedDiagonals(a, b godraw.Element) bool {
 	d2 := cross(ax1, ay1, ax2, ay2, bx2, by2)
 	d3 := cross(bx1, by1, bx2, by2, ax1, ay1)
 	d4 := cross(bx1, by1, bx2, by2, ax2, ay2)
-	return (d1*d2) <= 0 && (d3*d4) <= 0
+	return (d1*d2) < 0 && (d3*d4) < 0
 }
 
 func estimateTextBounds(el godraw.Element) (estWidth, estHeight, fontSize float64) {

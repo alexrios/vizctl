@@ -1,8 +1,11 @@
 package iso
 
 import (
+	"bytes"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/quick"
@@ -123,6 +126,98 @@ func TestRoundedRectPathNegativeDims(t *testing.T) {
 	p := roundedRectPath(10, 20, -30, -40, 8, nil, nil)
 	if len(p.Commands) == 0 {
 		t.Fatal("expected path commands")
+	}
+	for _, cmd := range p.Commands {
+		if cmd.RadiusX < 0 || cmd.RadiusY < 0 {
+			t.Fatalf("negative arc radius in roundedRectPath: %+v", cmd)
+		}
+	}
+}
+
+func TestRenderIsoBoolFlagsDenyGuardAndExtremeCoords(t *testing.T) {
+	dir := t.TempDir()
+	leakedSpec := strings.Replace(sampleCheckoutJSON, "TTL 60s", "ghp_1234567890abcdefghijklmnopqrstuv", 1)
+	specPath := filepath.Join(dir, "leaked.iso.json")
+	if err := os.WriteFile(specPath, []byte(leakedSpec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outHTML := filepath.Join(dir, "out.html")
+
+	// --no-leak-check=false MUST keep leak-check enabled and block the leaked spec.
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{specPath, "-o", outHTML, "--no-lint", "--no-leak-check=false"}, &stdout, &stderr); code == 0 {
+		t.Fatalf("--no-leak-check=false unexpectedly disabled leak-check")
+	}
+	if _, err := os.Stat(outHTML); !os.IsNotExist(err) {
+		t.Fatalf("leaked output left on disk: %v", err)
+	}
+
+	// Invalid bool exits 2.
+	if code := Run([]string{specPath, "-o", outHTML, "--no-leak-check=bogus"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("expected exit 2 for invalid bool, got %d", code)
+	}
+
+	// Empty --deny-list exits 2.
+	if code := Run([]string{specPath, "-o", outHTML, "--deny-list="}, &stdout, &stderr); code != 2 {
+		t.Fatalf("expected exit 2 for empty --deny-list, got %d", code)
+	}
+
+	// --deny-list matching outputPath must exit 2 without overwriting deny file.
+	denyPath := filepath.Join(dir, "deny.txt")
+	if err := os.WriteFile(denyPath, []byte("forbidden\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cleanSpec := filepath.Join(dir, "clean.iso.json")
+	if err := os.WriteFile(cleanSpec, []byte(sampleCheckoutJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := Run([]string{cleanSpec, "-o", denyPath, "--deny-list", denyPath}, &stdout, &stderr); code != 2 {
+		t.Fatalf("expected exit 2 when --deny-list matches output, got %d", code)
+	}
+	if b, _ := os.ReadFile(denyPath); string(b) != "forbidden\n" {
+		t.Fatalf("deny-list file was overwritten: %q", string(b))
+	}
+
+	// Extreme ±1e308 coordinates must not emit NaN grid lines.
+	neg, pos := -1e308, 1e308
+	vc := BuildStepCanvas(ResolvedStep{
+		Scene: Scene{
+			Entities: []Entity{
+				{ID: "a", Kind: "service", Label: "A", X: &neg, Y: &neg},
+				{ID: "b", Kind: "service", Label: "B", X: &pos, Y: &pos},
+			},
+			Links: []Link{
+				{ID: "dup", From: "a", To: "b"},
+				{ID: "dup", From: "b", To: "a"},
+			},
+		},
+	})
+	for _, it := range vc.Items {
+		if it.Class != "iso-grid" {
+			continue
+		}
+		for _, p := range it.Points {
+			if math.IsNaN(p.X) || math.IsNaN(p.Y) || math.IsInf(p.X, 0) || math.IsInf(p.Y, 0) {
+				t.Fatalf("iso-grid contains non-finite point on extreme coordinates: %+v", p)
+			}
+		}
+	}
+
+	// Duplicate link IDs must keep distinct routed paths.
+	x0, y0, x1, y1 := 0.0, 0.0, 4.0, 0.0
+	entMap := map[string]Entity{
+		"a": {ID: "a", X: &x0, Y: &y0},
+		"b": {ID: "b", X: &x1, Y: &y1},
+	}
+	routed := routeLinks([]Link{
+		{ID: "dup", From: "a", To: "b"},
+		{ID: "dup", From: "b", To: "a"},
+	}, entMap)
+	if len(routed) != 2 || len(routed[0]) < 2 || len(routed[1]) < 2 {
+		t.Fatalf("expected 2 distinct routed link slices, got %+v", routed)
+	}
+	if routed[0][0] == routed[1][0] {
+		t.Fatalf("duplicate link IDs collapsed onto identical start point: %+v", routed)
 	}
 }
 

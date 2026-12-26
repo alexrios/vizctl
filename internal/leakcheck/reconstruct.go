@@ -544,8 +544,12 @@ func extractFallbackHTML(content string, allowHosts map[string]bool) ([]string, 
 			}
 			inner := rem[1:end]
 			selfClosing := strings.HasSuffix(strings.TrimSpace(inner), "/")
-			tagName, xAttr, yAttr := parseStartTag(inner)
+			tagName, xAttr, yAttr, textAttrs := parseStartTag(inner)
 			i += end + 1
+
+			if len(textAttrs) > 0 {
+				standalone = append(standalone, textAttrs...)
+			}
 
 			if (tagName == "script" || tagName == "style") && !selfClosing {
 				i = skipRawTextElement(content, i, tagName)
@@ -619,7 +623,7 @@ func parseTagName(inner string) string {
 	return low
 }
 
-func parseStartTag(inner string) (tag string, xVal, yVal *float64) {
+func parseStartTag(inner string) (tag string, xVal, yVal *float64, textAttrs []string) {
 	i := 0
 	for i < len(inner) && !isHTMLSpace(inner[i]) && inner[i] != '/' {
 		i++
@@ -628,9 +632,7 @@ func parseStartTag(inner string) (tag string, xVal, yVal *float64) {
 	if _, after, ok := strings.CutLast(tag, ":"); ok {
 		tag = after
 	}
-	if !svgTextTags[tag] {
-		return tag, nil, nil
-	}
+	isTextTag := svgTextTags[tag]
 
 	for i < len(inner) {
 		for i < len(inner) && (isHTMLSpace(inner[i]) || inner[i] == '/') {
@@ -678,14 +680,27 @@ func parseStartTag(inner string) (tag string, xVal, yVal *float64) {
 			rawVal = inner[valStart:i]
 		}
 
-		switch attrName {
-		case "x":
+		local := attrName
+		hasNS := false
+		if _, after, ok := strings.CutLast(attrName, ":"); ok {
+			local = after
+			hasNS = true
+		}
+		if isTextTag && !hasNS && local == "x" {
 			xVal = parseFloatString(html.UnescapeString(rawVal))
-		case "y":
+			continue
+		}
+		if isTextTag && !hasNS && local == "y" {
 			yVal = parseFloatString(html.UnescapeString(rawVal))
+			continue
+		}
+		if isLeakSensitiveAttr(local) {
+			if decoded := html.UnescapeString(rawVal); strings.TrimSpace(decoded) != "" {
+				textAttrs = append(textAttrs, decoded)
+			}
 		}
 	}
-	return tag, xVal, yVal
+	return tag, xVal, yVal, textAttrs
 }
 
 func skipRawTextElement(content string, start int, tagName string) int {
@@ -870,8 +885,16 @@ func extractJSONReconstructions(content string, allowHosts map[string]bool) ([]s
 						walk(kv.val)
 					}
 				default:
+					if strings.TrimSpace(kv.key) != "" {
+						textUnits = append(textUnits, kv.key)
+					}
 					walk(kv.val)
 				}
+			}
+
+		case string:
+			if strings.TrimSpace(n) != "" {
+				textUnits = append(textUnits, n)
 			}
 
 		case []any:

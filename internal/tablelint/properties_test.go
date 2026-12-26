@@ -46,4 +46,16 @@ func TestParseNumericValueScalesUnits(t *testing.T) {
 	if code := Run([]string{p3}, &out, &errBuf); code != 0 {
 		t.Fatalf("expected fenced pipe block ignored and real table valid, exit=%d out=%s err=%s", code, out.String(), errBuf.String())
 	}
+
+	// 4-backtick outer fence containing 3-backtick inner fence + inline triple-backtick span.
+	p4 := filepath.Join(dir, "nested_fence.md")
+	t4 := "````markdown\n```text\n| ignored | table |\n| --- | --- |\n| 1 | 2 |\n```\n````\n\n```code``` inline note\n\n| Svc | Mem (MiB) |\n| --- | ---: |\n| A | 512 KiB |\n| B | 512 KiB |\n| **Total** | **1 MiB** |\n"
+	if err := os.WriteFile(p4, []byte(t4), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{p4}, &out, &errBuf); code != 0 {
+		t.Fatalf("expected nested fence/inline backticks handled and 512KiB+512KiB=1MiB valid, exit=%d out=%s err=%s", code, out.String(), errBuf.String())
+	}
 }
